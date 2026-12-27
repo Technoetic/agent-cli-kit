@@ -1,4 +1,10 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/mcp.schema.json",
-  "mcpServers": {}
+  "mcpServers": {
+    "good-service": {
+      "type": "stdio",
+      "command": "npx",
+      "args": ["-y", "good-service-mcp@1.2.3"]
+    }
+  }
 }

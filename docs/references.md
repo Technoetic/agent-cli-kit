@@ -64,3 +64,49 @@ All design decisions in `agent-cli-kit` trace back to primary specifications, se
 - CVE-2024-10976 / CVE-2024-10978 (PostgreSQL row security and SET ROLE reset): https://www.postgresql.org/support/security/CVE-2024-10976/ and https://www.postgresql.org/support/security/CVE-2024-10978/ — fixed in 17.1, 16.5, 15.9, 14.14, 13.17, 12.21 (2024-11-14).
 - PgBouncer transaction pooling session-state behavior: https://www.pgbouncer.org/features.html — session `SET` leaks across tenants; `SET LOCAL` is transaction-scoped.
 - Pgpool-II query classification: https://www.pgpool.net/docs/latest/en/html/runtime-config-load-balancing.html — `SELECT ... FOR UPDATE` and CTE-embedded DML are write-class.
+
+## References absorbed in v0.4.0
+
+**Standards, drafts & advisories**
+- RFC 9421 (2024-02) — *HTTP Message Signatures*: https://www.rfc-editor.org/rfc/rfc9421 — opt-in Ed25519 request signing in `lib/http-message-signature.mjs`.
+- RFC 9530 (2024-02) — *Digest Fields* (`Content-Digest: sha-256=:...:`): https://www.rfc-editor.org/rfc/rfc9530 — paired with RFC 9421 signing and body-tamper checks.
+- RFC 9728 (2025-01) — *OAuth 2.0 Protected Resource Metadata*: https://www.rfc-editor.org/rfc/rfc9728 — `WWW-Authenticate: Bearer resource_metadata="..."` parsing only (HTTPS + host allowlist; no automatic metadata fetch).
+- RFC 8707 (2022-06) — *Resource Indicators for OAuth 2.0*: https://www.rfc-editor.org/rfc/rfc8707 — `buildResourceIndicator()` absolute HTTPS URI without query/fragment.
+- `draft-ietf-httpapi-idempotency-key-header-09` (2026-11-21): https://datatracker.ietf.org/doc/draft-ietf-httpapi-idempotency-key-header/ — RFC 9651 string grammar validation, JCS request fingerprint and 400/422/409 problems as library helpers only; write methods stay closed.
+- RFC 9562 (2024-05) — *Universally Unique Identifiers (UUID)*: https://www.rfc-editor.org/rfc/rfc9562 — recommended `Idempotency-Key` values.
+- CVE-2026-100402 (`aiven_extras` `SECURITY DEFINER` missing `pg_temp`, CVSS 9.0): https://feedly.com/cve/CVE-2026-100402
+- CVE-2026-136498 (`postgresql_anonymizer` `pg_temp` type shadowing, CVSS 9.9): https://www.tenable.com/cve/CVE-2026-136498
+- thebuild.com (2026-11-25) — *All your GUCs in a row: search_path*: https://thebuild.com/blog/all-your-gucs-in-a-row-search_path/ — `SEARCH_PATH_AUDIT_SQL` provenance.
+- OWASP SSRF Prevention Cheat Sheet / CWE-918: https://cheatsheetseries.owasp.org/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.html · https://cwe.mitre.org/data/definitions/918.html — opt-in private/metadata address guard design basis.
+- W3C Trace Context: https://www.w3.org/TR/trace-context/ — `traceparent`/request-id correlation design basis (literal `x-request-id` pass-through only).
+
+**MCP security papers**
+- *MCP at First Glance* (`arXiv:2506.13538`): https://arxiv.org/abs/2506.13538 — 1,899 servers; 7.2% general vulnerabilities, 5.5% MCP-specific tool poisoning.
+- *MCPTox* (`arXiv:2508.14925`): https://arxiv.org/abs/2508.14925 — 45 live servers, 353 tools, 1,348 malicious cases; tool-poisoning benchmark context.
+- *Beyond the Protocol* (`arXiv:2506.02040`): https://arxiv.org/abs/2506.02040 — Tool Poisoning, Puppet, Rug Pull, Malicious External Resources; basis for C33 and tool pinning.
+- *MCPGuard* (`arXiv:2510.23673`): https://arxiv.org/abs/2510.23673 — agent hijacking, traditional web flaws, supply-chain axis.
+- *Auditing MCP Servers for Over-Privileged Tool Capabilities* (`arXiv:2603.21641`): https://arxiv.org/abs/2603.21641 — capability classification basis for `classifyToolCapabilities()`.
+- *ShieldMCP* (EMNLP 2026 Demos, `doi:10.18653/2026.emnlp-demos.20`): https://aclanthology.org/2026.emnlp-demos.20/ — three-stage MCP proxy (description integrity, parameter sanitization, response analysis); basis for opt-in `scrubUntrustedResponses`.
+
+**Open-source implementations reviewed (patterns only, no runtime dependency)**
+- openmoat egress proxy / sessions / MCP tool pinning: https://openmoat.dev/docs/egress-proxy/ · https://openmoat.dev/docs/mcp-servers/tool-pinning/ — session credentials, `407 Proxy Authentication Required`, tool fingerprint scope.
+- sandbox-proxy: https://github.com/cdalar/sandbox-proxy — request-level JSON Lines audit log with no headers/bodies/query strings.
+- claw-wrap: https://github.com/DmytroSytnyk/claw-wrap — CLI wrapper + HMAC-signed host daemon (roadmap only).
+- credproxy: https://github.com/technopoetic/credproxy — header sentinel replacement pattern (`clientToken`), query/body replacement deliberately not adopted (C11).
+- keycardai/egress-proxy: https://github.com/keycardai/egress-proxy — RFC 8693 token exchange egress (roadmap only; external STS).
+- secrets-broker: https://github.com/rpagliuca/secrets-broker — client token authentication + secret-to-host binding.
+
+**BioQ / AstroQ public API contracts (offline fixtures only, no keys committed)**
+- BioQ API v1.0.0 OpenAPI: https://bioq.bio/static/openapi.json — `/status` (`checked_at`, `layers`), quota headers (`X-RateLimit-*`), `quota_exceeded` body.
+- AstroQ Engine API v1.25.1 OpenAPI: https://astroq.ai3discovery.com/openapi.json — `/freshness`, `/health` gate states, `partial` `/known`, `503 unavailable` + `searched[]`, `Provenance`, `X-Astroq-*` headers.
+
+## Roadmap (researched, not implemented in v0.4.0)
+
+- IETF `draft-das-agent-network-egress-finality-00`: https://datatracker.ietf.org/doc/draft-das-agent-network-egress-finality/ — connection-generation-bound egress decisions; current SSRF guard is a pre-connect DNS check and does not pin the dialed address on the fetch path.
+- *Tracekit Box* (`arXiv:2610.38458`): https://arxiv.org/abs/2610.38458 — micro-VM egress decisions, post-resolution dial pinning, encoded secret masking.
+- *Tracekit* (`arXiv:2609.35659`): https://arxiv.org/abs/2609.35659 — per-run hash chains and offline verification bundles (Track B hash-chain completion).
+- *Agent Flight Recorder* (`arXiv:2609.01931`), *CapSeal* (`arXiv:2604.16762`), *Aegis OS* (`arXiv:2611.08516`), *MCP-Secure* (`doi:10.1109/OJCS.2026.3664314`) — hash-chain roots, capability-sealed credential mediation, socket-level local identity pinning.
+- RFC 9111 / RFC 5861 / RFC 8246 (`stale-while-revalidate` caching): https://www.rfc-editor.org/rfc/rfc9111 — ETag/304 and cache control beyond current read-result metadata.
+- openmoat session taint (data labels, lethal-trifecta, encoded egress): https://openmoat.dev/docs/session-taint/ — outside a single-origin pinned proxy.
+- *MCP-SandboxScan* (`arXiv:2601.01241`), *Verifiable Manifest Signing* (`arXiv:2601.23132`), OWASP 3rd-party MCP server security guide 1.0: https://genai.owasp.org/resource/cheatsheet-a-practical-guide-for-securely-using-third-party-mcp-servers-1-0/ — dynamic MCP fuzzing (Docker/eBPF), manifest signatures, MCP gateway/registry.
+- OSS to evaluate later: `dyokto/laissez` (SPIFFE workload identity), `snyk/agent-scan`, `opengrep/opengrep`, `eclipse-biscuit/biscuit`, `animir/node-rate-limiter-flexible`, `connor4312/cockatiel`, `open-telemetry/semantic-conventions` — all heavy or external-infrastructure approaches, intentionally left out of the zero-dependency offline runtime.

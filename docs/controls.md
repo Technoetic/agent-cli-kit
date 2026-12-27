@@ -1,6 +1,6 @@
-# Security & Design Controls (`C01`–`C31`)
+# Security & Design Controls (`C01`–`C33`)
 
-`agent-cli-kit audit --project <dir>` statically inspects JavaScript, TypeScript, SQL, JSON, TOML, and YAML files against the 31 controls below. Each finding reports `control_id`, `category`, `severity`, `file`, `line`, a redacted `snippet`, and `detail`.
+`agent-cli-kit audit --project <dir>` statically inspects JavaScript, TypeScript, SQL, JSON, TOML, and YAML files against the 33 controls below. Each finding reports `control_id`, `category`, `severity`, `file`, `line`, a redacted `snippet`, and `detail`.
 
 ## CLI Surface (`C01`–`C04`)
 
@@ -47,7 +47,7 @@
 |---|---|---|---|
 | `C20` | `medium` | Sign Keyset pagination cursors with `HMAC-SHA256` bound to `key_id`, `route`, `filter_hash`, `snapshot_cutoff_utc`, and `exp` (no raw Base64 cursors) | OWASP API1 BOLA |
 | `C21` | `low` | Use IETF `draft-ietf-httpapi-ratelimit-headers-12` parameters (`a`/`w`/`c`, not legacy `r`/`t`) and always include RFC 9110 `Retry-After` on HTTP `429` | IETF RateLimit draft-12, RFC 9110 |
-| `C22` | `medium` | Never return silent `200 []` on auth/permission denial; emit `401`/`403` RFC 9457 `application/problem+json` | RFC 9457, OWASP API1 |
+| `C22` | `medium` | Never return silent `200 []` on auth/permission denial, and never hide multi-upstream partial failure as a complete `200 []`; emit `401`/`403` (or partial-failure) RFC 9457 `application/problem+json` | RFC 9457, OWASP API1 |
 
 ## Prompt Injection & Logging Hygiene (`C23`–`C24`)
 
@@ -73,6 +73,13 @@
 | `C30` | `critical` | Agent roles are `NOBYPASSRLS`; every `ENABLE ROW LEVEL SECURITY` table also has `FORCE ROW LEVEL SECURITY` so the owner is inside the policy | PostgreSQL Row Security Policies |
 | `C31` | `high` | Read-only surfaces contain no locking `SELECT ... FOR UPDATE/SHARE`, CTE-embedded `INSERT/UPDATE/DELETE`, or `COPY` (write-class statements) | Pgpool-II query classification |
 
+## Function Hardening & MCP Supply Chain (`C32`–`C33`)
+
+| ID | Severity | Control | Standard / Reference |
+|---|---|---|---|
+| `C32` | `high` | Every `SECURITY DEFINER` function must declare `SET search_path` ending in `pg_temp` (e.g. `SET search_path = pg_catalog, pg_temp`). Missing `SET search_path`, `SET search_path = pg_catalog`, or `SET search_path = ''` are violations. A standalone `ALTER FUNCTION ... SET search_path` is paired lexically by function name only; verify effective `proconfig` at runtime | CVE-2026-100402, CVE-2026-136498, thebuild.com `search_path` audit query |
+| `C33` | `medium` | `mcp.json` stdio servers must not run mutable package runners (`npx`, `uvx`, `pnpm dlx`/`npm exec`, `bunx`, `yarn dlx`, `pipx run`) without an exact version pin (`pkg@x.y.z`, `pkg==x.y.z`); `@latest` dist-tags, `git+`/`http(s)://` sources, and unpinned versions are violations | Beyond the Protocol (`arXiv:2506.02040`), MCPGuard (`arXiv:2510.23673`), Agent Plugins 1.0 `mcp.json` |
+
 SARIF output (`audit --format sarif`) renders the same findings as SARIF 2.1.0
 with sha256 `partialFingerprints` (rule + relative file + detail + occurrence,
 never source text or line number). `--baseline <sarif>` marks results
@@ -83,4 +90,4 @@ unchanged.
 
 ## Scope Limits
 
-Static analysis cannot verify live database role grants, PgBouncer startup-parameter allowlists, `EXPLAIN ANALYZE` index plans, or cloud ingress `Authorization: Bearer` header pass-through. A zero-finding result is not compliance. Audit v2 records `control_evidence` for all 31 controls (observed_violation, no_observed_violation for examined candidate scope, or unmeasured), `incomplete`, `incomplete_reasons` and `runtime_verification: not_run`. `--fail-on-finding` exits 65; `--fail-on-incomplete` exits 75 for incomplete scope (findings take priority when both flags are set). Runtime fixture tests are independent, not part of a static result.
+Static analysis cannot verify live database role grants, PgBouncer startup-parameter allowlists, `EXPLAIN ANALYZE` index plans, or cloud ingress `Authorization: Bearer` header pass-through. A zero-finding result is not compliance. Audit v2 records `control_evidence` for all 33 controls (observed_violation, no_observed_violation for examined candidate scope, or unmeasured), `incomplete`, `incomplete_reasons` and `runtime_verification: not_run`. `C32` does not connect to PostgreSQL (run `SEARCH_PATH_AUDIT_SQL` from `lib/pg.mjs` as a DBA), and `C33` inspects only the committed `mcp.json`, not what a package runner downloads at execution time. `--fail-on-finding` exits 65; `--fail-on-incomplete` exits 75 for incomplete scope (findings take priority when both flags are set). Runtime fixture tests are independent, not part of a static result.

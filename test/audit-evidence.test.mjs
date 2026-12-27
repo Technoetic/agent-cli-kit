@@ -39,7 +39,7 @@ test('empty, comment-only, configuration-only, oversized-only and malformed UTF-
       assert.equal(r.ok, false);
       assert.equal(r.verdict, 'incomplete');
       assert.equal(r.incomplete, true);
-      assert.equal(r.unmeasured_controls.length, 31);
+      assert.equal(r.unmeasured_controls.length, 33);
       assert.equal(r.scanned_files, file && /empty|comment|flags/.test(file[0]) ? 1 : 0);
       const check = run(['audit', '--project', folder, '--fail-on-incomplete']);
       assert.equal(check.status, EXIT_CODES.TEMPFAIL);
@@ -47,7 +47,7 @@ test('empty, comment-only, configuration-only, oversized-only and malformed UTF-
     });
   }
 });
-test('candidate scope is measured per control, not all 31 simply because a file was read', () => temporary(folder => {
+test('candidate scope is measured per control, not all 33 simply because a file was read', () => temporary(folder => {
   fs.writeFileSync(path.join(folder, 'client.mjs'), 'export const url = "https://example.invalid";\n');
   const r = auditProject(folder);
   controls(r);

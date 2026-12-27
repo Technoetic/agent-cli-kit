@@ -13,7 +13,7 @@
   <a href="https://github.com/Technoetic/agent-cli-kit/actions/workflows/verify.yml"><img src="https://github.com/Technoetic/agent-cli-kit/actions/workflows/verify.yml/badge.svg" alt="Verify CI"></a>
   <img src="https://img.shields.io/badge/node-%3E%3D22.16.0-339933" alt="Node.js >= 22.16.0">
   <img src="https://img.shields.io/badge/dependencies-0-0E7490" alt="Zero runtime dependencies">
-  <img src="https://img.shields.io/badge/controls-31%20(C01--C31)-1D4ED8" alt="31 static controls">
+  <img src="https://img.shields.io/badge/controls-33%20(C01--C33)-1D4ED8" alt="33 static controls">
   <img src="https://img.shields.io/badge/license-MIT-475569" alt="MIT License">
 </p>
 
@@ -21,25 +21,27 @@
 
 AI coding agents increasingly need to query remote operational systems (MES, ERP, ticketing, telemetry) without gaining write access, leaking API keys through process tables or prompt injection, or exhausting shared PostgreSQL hosts.
 
-**Agent CLI Kit** turns modern standards—**RFC 10095 (BCP 249)**, **RFC 9700 (BCP 240)**, **RFC 9457**, **IETF `draft-ietf-httpapi-ratelimit-headers-12`**, **NIST SP 800-63B-4**, and **OWASP Agentic Top 10 (2026)**—into directly usable zero-dependency Node.js modules, a strict JSON CLI, a Tier-1 credential-injecting proxy, PostgreSQL Track A/B DDL generators, and a 31-control static auditor.
+**Agent CLI Kit** turns modern standards—**RFC 10095 (BCP 249)**, **RFC 9700 (BCP 240)**, **RFC 9457**, **IETF `draft-ietf-httpapi-ratelimit-headers-12`**, **NIST SP 800-63B-4**, and **OWASP Agentic Top 10 (2026)**—into directly usable zero-dependency Node.js modules, a strict JSON CLI, a Tier-1 credential-injecting proxy, PostgreSQL Track A/B DDL generators, and a 33-control static auditor.
 
 <p align="center">
   <img src="docs/architecture.svg" alt="Agent CLI Kit 4-layer read-only architecture">
 </p>
 
-## What Ships in `v0.3.0`
+## What Ships in `v0.4.0`
 
 | Module / Command | What It Does | Key Standards & Guarantees |
 |---|---|---|
 | `lib/key.mjs` · `key mint\|verify\|gitleaks` | Fixed-width **70-byte** key (`<3B>_ro_(live\|test)_<8B-Crockford-Base32>_<43B-Base62><6B-CRC32>`), 0-I/O typo/transposition filter, O(1) peppered `HMAC-SHA256` verification with `timingSafeEqual` & lazy rehash, Gitleaks TOML generator | NIST SP 800-63B-4 (`256.03 bits` entropy), 100% single-char & adjacent-transposition 0-I/O rejection |
 | `lib/cursor.mjs` · `cursor sign\|verify` | `HMAC-SHA256` Keyset pagination cursors bound to `key_id`, `route`, canonical `filter_hash`, `snapshot_cutoff_utc`, and `exp` | Strict cursor v2 rejects ambiguous JSON and binds key/route/filter; restart old v1 cursors |
-| `lib/proxy.mjs` · `proxy` | Tier-1 local credential-injecting HTTP proxy (loopback, Unix socket, or Windows Named Pipe `\\.\pipe\...`) | `0 B` raw key inside agent sandbox, host-pinned, `GET`/`HEAD` + path and header allowlists; bounded deadlines and responses, no-store, literal secret redaction |
+| `lib/proxy.mjs` · `proxy` | Tier-1 local credential-injecting HTTP proxy (loopback, Unix socket, or Windows Named Pipe `\\.\pipe\...`); opt-in `clientToken` sentinel (407), JSONL `onAudit`/`--audit-log`, `scrubUntrustedResponses`, `correlationIds`, `ssrfGuard` | `0 B` raw key inside agent sandbox, host-pinned, `GET`/`HEAD` + path and header allowlists; bounded deadlines and responses, no-store, literal secret redaction |
 | `lib/pg.mjs` · `pg-sql --track a\|b` | Per-pool `createAgentTypes()` (zero global `pg.types` mutation), hardened `normalizePgTimestamptz`, Track A (`PGC_USERSET` 7 params + `SET LOCAL` helper) vs Track B (dedicated PG `CREATE ROLE`, column-level `GRANT SELECT`, `FORCE RLS` + app-owner policy, `AFTER UPDATE OR DELETE` `LISTEN/NOTIFY` trigger, 32B hash-chained audit log) + immediate disconnect revocation cache | Track A bounded timeout defaults; Track B authenticated login-to-scope mapping and restrictive RLS; admin migration and role tests required |
 | `lib/scrubber.mjs` · `scrub` | Strips invisible Unicode Tags (`U+E0000`–`U+E007F`), BiDi/Format (`\p{Cf}`), and control chars; applies Spotlighting framing (`delimit` / `datamark`) and secret redaction | OWASP `ASI01`, Hines et al. (`arXiv:2403.14720`) |
 | `lib/ratelimit.mjs` · `ratelimit build` | Formats/parses IETF `draft-ietf-httpapi-ratelimit-headers-12` (`a`/`w`/`c`/`RateLimit-Partition`) paired with RFC 9110 `Retry-After` | Interoperable `429` pacing + flags stale `r`/`t` draft headers |
 | `lib/transport.mjs` · `lib/errors.mjs` | RFC 10095/9700 URL, query-token, `redirect: 'error'`, CLI secret flag (`--api-key`/`--token`), and ID guards; `sysexits` 8-code contract (`0, 64, 65, 69, 75, 77, 78, 1`) + RFC 9457 Problem Details | Rejects unsupported flags, unsafe URLs and mutating methods before fetch |
-| `lib/audit.mjs` · `audit` | Static 31-control (`C01`–`C31`) codebase auditor with exact `file:line` findings and explicit `scanned_files` / `skipped_files` and per-control evidence; opt-in `--format sarif` (SARIF 2.1.0) with baseline/suppressions | Good fixture: 0 findings, unmeasured controls remain; bad fixture: all 31 controls triggered |
-| `lib/read-result.mjs` | Bounded generated CLI result contract, JSON/NDJSON, field projection, page size and explicit continuation | One page per invocation; 1 MiB UTF-8 cap; structured errors and terminal metadata |
+| `lib/audit.mjs` · `audit` | Static 33-control (`C01`–`C33`) codebase auditor with exact `file:line` findings and explicit `scanned_files` / `skipped_files` and per-control evidence; opt-in `--format sarif` (SARIF 2.1.0) with baseline/suppressions. `C32` PostgreSQL `SECURITY DEFINER` `search_path`/`pg_temp`; `C33` mutable MCP package runners | Good fixture: 0 findings, unmeasured controls remain; bad fixture: all 33 controls triggered |
+| `lib/read-result.mjs` | Bounded generated CLI result contract, JSON/NDJSON, field projection, page size and explicit continuation; opt-in v2 `--freshness`/`--max-age-hours`, `--partial-status`/`--allow-partial`, `--provenance`, `--generation`, 202 job handles, five-class failure evidence | One page per invocation; 1 MiB UTF-8 cap; v1 output byte-identical unless v2 flags are passed |
+| `lib/mcp-pin.mjs` · `mcp-pin sign\|verify\|capabilities` | Offline MCP tool definition pinning (JCS + SHA-256 over name/title/description/schemas/annotations) and closed-enum capability classification | Rug-pull drift (`TOOL_UNPINNED`/`TOOL_CHANGED`/`TOOL_REMOVED`) exits 65; no network calls |
+| `lib/http-message-signature.mjs` · `lib/idempotency.mjs` | Opt-in RFC 9421 Ed25519 request signing + RFC 9530 `Content-Digest` with bounded replay cache; `Idempotency-Key` grammar/fingerprint/400-422-409 helpers | Library helpers only; default Bearer path and read-only `GET`/`HEAD` surface unchanged |
 | `lib/scaffold.mjs` · `scaffold` | Generates a starter read-only CLI, API middleware, Track A/B SQL, and `.gitleaks.toml`; opt-in `--plugin-manifests` dual-emits Agent Plugins 1.0 portable manifests (`plugin.json` + `mcp.json` + `skills/`) and the Claude legacy manifest | Starter for runtime testing, not blanket compliance |
 
 ## 70-Byte Unified Key Format
@@ -94,7 +96,7 @@ This repository ships cross-host plugin manifests and a shared skill (`skills/ag
 
 ## Documentation
 
-- [31 Security & Design Controls (`C01`–`C31`)](docs/controls.md)
+- [33 Security & Design Controls (`C01`–`C33`)](docs/controls.md)
 - [Exit Codes (`sysexits`) & RFC 9457 Error Contract](docs/exit-codes.md)
 - [Primary Standards, Benchmarks & CVE References](docs/references.md)
 - [Security Policy & Honest Scope Limits](SECURITY.md)
@@ -104,7 +106,7 @@ This repository ships cross-host plugin manifests and a shared skill (`skills/ag
 
 ## Honest Scope Limits
 
-1. **Static analysis vs runtime verification:** `agent-cli-kit audit` inspects source text for 31 explicit patterns and reports exact `scanned_files` / `skipped_files`. A zero-finding result is not a pass when evidence is incomplete. The auditor does **not** connect to live databases or reverse proxies; always pair it with live PostgreSQL role tests, `EXPLAIN ANALYZE` index checks, and Ingress `Authorization: Bearer` pass-through checks.
+1. **Static analysis vs runtime verification:** `agent-cli-kit audit` inspects source text for 33 explicit patterns and reports exact `scanned_files` / `skipped_files`. A zero-finding result is not a pass when evidence is incomplete. The auditor does **not** connect to live databases or reverse proxies; run `SEARCH_PATH_AUDIT_SQL` for `SECURITY DEFINER` `proconfig`, and pair it with live PostgreSQL role tests, `EXPLAIN ANALYZE` index checks, and Ingress `Authorization: Bearer` pass-through checks. The proxy `ssrfGuard` is a pre-connect DNS check (no dial-address pinning on the fetch path), and `scrubUntrustedResponses` removes invisible characters only — it is not a complete prompt-injection defense.
 2. **Track A managed PostgreSQL trade-off:** When a managed DB host disallows `CREATE ROLE` and `PGC_SUSET` parameters (`temp_file_limit`), Track A enforces the 7 safe `PGC_USERSET` parameters per connection/transaction (`work_mem=4MB`, `statement_timeout=3000ms`, `default_transaction_read_only=on`, etc.) and separates `agent_auth`/`agent_audit` into a dedicated auth database. Because session-level read-only flags depend on application integrity, promote to Track B whenever role-capable or dedicated PostgreSQL is available.
 3. **Track B role scope:** The database administrator maps separate authenticated logins to scopes. Do not use a shared DB login for independent tenant isolation or treat a client-set custom session parameter as an authorization source. Verify effective grants, policies and deployment-specific functions.
 4. **Key checksum vs authentication:** CRC32 filters typos and scanner false positives offline; authentication always requires server-side peppered `HMAC-SHA256` with `crypto.timingSafeEqual`.

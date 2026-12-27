@@ -2,6 +2,18 @@
 
 All notable changes to `agent-cli-kit` are documented in this file.
 
+## [0.4.0] - 2026-12-27
+
+Runtime boundary hardening, MCP tool pinning, PostgreSQL `search_path` control, and BioQ/AstroQ offline read-result contracts. Zero runtime dependencies; every new runtime behavior is opt-in and default `audit`/`read-result`/`proxy` output stays compatible with v0.3.0.
+
+- **Controls C32-C33:** `C32` flags `SECURITY DEFINER` functions whose `SET search_path` is missing or does not end in `pg_temp` (CVE-2026-100402 / CVE-2026-136498), including separate `ALTER FUNCTION ... SET search_path` pairing; `C33` flags `mcp.json` stdio servers using mutable package runners (`npx`/`uvx`/`pnpm dlx`/`bunx`/`yarn dlx`/`pipx run`) without an exact version pin. Function-header `SET` attributes are no longer misclassified as session `SET` (C28). `examples/good-service` (0 findings) and `examples/bad-service` (33/33 controls) updated.
+- **Proxy opt-ins:** `clientToken` sentinel (407 `PROXY_AUTH_REQUIRED`, timing-safe compare), `onAudit` / `proxy --audit-log <path>` (0600 JSONL without headers/bodies/query strings), `scrubUntrustedResponses` (invisible Unicode stripping after secret redaction), `correlationIds` (`x-request-id` pass-through), and `ssrfGuard` (pre-connect DNS/literal private, loopback, link-local and metadata address check; residual DNS-rebinding TOCTOU documented).
+- **Transport:** `classifyBlockedIp`/`isPrivateOrReservedIp`/`guardHostResolution`, RFC 9728 `parseWwwAuthenticate` (HTTPS + allowlist), RFC 8707 `buildResourceIndicator`.
+- **Read-result v2 (opt-in):** `--freshness`/`--max-age-hours` layered freshness gate (exit 75 `FRESHNESS_EXCEEDED`), `--partial-status`/`--allow-partial` per-upstream `status`/`sources` (fail-closed exit 69; `failed` never emits `200 []`), `--provenance` (dataset/release/source/retrieved_at/license + cache headers), `--generation`, 202 job handles and one-shot `--job <id>`, five-class failure evidence (`absent`/`unavailable`/`busy`/`quota_exceeded`/`bad_parameter`), HTTP-date `Retry-After`, and `classifyServiceGate` for always-200 health gates. Signed cursors gain optional `generation` (older v2 cursors still verify).
+- **New modules (opt-in, offline):** `lib/mcp-pin.mjs` (`toolFingerprint`, `signToolSnapshot`, `verifyToolSnapshot`, `classifyToolCapabilities`; CLI `mcp-pin sign|verify|capabilities`), `lib/plugin-manifest.mjs` manifest digest pin helpers, `lib/http-message-signature.mjs` (RFC 9421 Ed25519 + RFC 9530 `Content-Digest` + bounded replay cache), `lib/idempotency.mjs` (Idempotency-Key grammar/fingerprint/400-422-409 problems only; write methods stay closed).
+- **PostgreSQL Track B:** `SEARCH_PATH_AUDIT_SQL` DBA preflight constant, opt-in `generateAuditProvenanceMigrationSql()` (`snapshot_id`, `provenance`, append-only `REVOKE UPDATE, DELETE`), and `pg-sql` output now carries `search_path_audit_sql`.
+- **Verification:** good fixture 0 findings, bad fixture 33/33 controls triggered, offline tests for C32/C33, proxy opt-ins, SSRF address classes, read-result v2, mcp-pin, signatures and idempotency. See `docs/releases/v0.4.0.md` for measured scope and limits.
+
 ## [0.3.0] - 2026-12-27
 
 Agent Plugins packaging, SARIF audit output, and PostgreSQL pooling/version controls. Defaults unchanged; new behavior is opt-in or additive.

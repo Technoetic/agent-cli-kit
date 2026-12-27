@@ -1,6 +1,6 @@
 {
   "name": "agent-cli-kit",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "type": "module",
   "description": "Zero-dependency toolkit and cross-host agent plugin (Claude Code, Codex, Antigravity) for designing, scaffolding, running, and auditing read-only remote-query CLIs and secure API keys for AI agents.",
   "license": "MIT",
@@ -30,7 +30,10 @@
     "./scaffold": "./lib/scaffold.mjs",
     "./read-result": "./lib/read-result.mjs",
     "./sarif": "./lib/sarif.mjs",
-    "./plugin-manifest": "./lib/plugin-manifest.mjs"
+    "./plugin-manifest": "./lib/plugin-manifest.mjs",
+    "./mcp-pin": "./lib/mcp-pin.mjs",
+    "./http-message-signature": "./lib/http-message-signature.mjs",
+    "./idempotency": "./lib/idempotency.mjs"
   },
   "scripts": {
     "test": "node scripts/check-manifest.mjs",

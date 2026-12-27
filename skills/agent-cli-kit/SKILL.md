@@ -26,7 +26,7 @@ Use `agent-cli-kit` whenever a user asks to design, scaffold, harden, or audit a
    ```bash
    node bin/agent-cli-kit.mjs schema
    ```
-2. **Audit an existing CLI/API/SQL repo against all 31 controls (`C01`–`C31`):**
+2. **Audit an existing CLI/API/SQL repo against all 33 controls (`C01`–`C33`):**
    ```bash
    node bin/agent-cli-kit.mjs audit --project <target-dir> --fail-on-finding
    ```
@@ -53,4 +53,11 @@ Use `agent-cli-kit` whenever a user asks to design, scaffold, harden, or audit a
 
 ## Honest Scope Limits
 
-- Static audit (`C01`–`C31`) checks source text only and prints `scanned_files`, `skipped_files`, per-control evidence and incomplete reasons. Use `--fail-on-incomplete` when the task requires measured scope. Always complement static checks with live PostgreSQL role tests, Ingress `Authorization` header pass-through checks, and `EXPLAIN ANALYZE` index verification.
+- Static audit (`C01`–`C33`) checks source text only (including `C32` `SECURITY DEFINER` `search_path`/`pg_temp` and `C33` mutable MCP package runners) and prints `scanned_files`, `skipped_files`, per-control evidence and incomplete reasons. Use `--fail-on-incomplete` when the task requires measured scope. Always complement static checks with live PostgreSQL role tests, Ingress `Authorization` header pass-through checks, and `EXPLAIN ANALYZE` index verification.
+
+## v0.4.0 Opt-In Extensions
+
+- **Proxy:** `clientToken` sentinel (407), `onAudit`/`--audit-log`, `scrubUntrustedResponses`, `correlationIds`, `ssrfGuard`; defaults unchanged.
+- **Read-result v2:** `--freshness`/`--max-age-hours`, `--partial-status`/`--allow-partial`, `--provenance`, `--generation`, 202 job handles and `--job <id>`; default v1 output is byte-identical.
+- **MCP supply chain:** `mcp-pin sign|verify|capabilities` offline over captured tools/list JSON snapshots (JCS + SHA-256 pins, closed-enum capabilities).
+- **Offline helper modules:** `lib/http-message-signature.mjs` (RFC 9421/9530), `lib/idempotency.mjs` (helpers only; `GET`/`HEAD` only), `lib/plugin-manifest.mjs` manifest digest pins.
