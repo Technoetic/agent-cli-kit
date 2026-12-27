@@ -18,7 +18,7 @@ import {
   shannonEntropy,
 } from '../lib/key.mjs';
 import { hashFilterParams, signCursor, verifyCursor } from '../lib/cursor.mjs';
-import { redactSecrets, scrubUntrustedText, spotlightUntrustedData } from '../lib/scrubber.mjs';
+import { encodeSecretVariants, redactSecrets, scrubUntrustedText, spotlightUntrustedData } from '../lib/scrubber.mjs';
 import { buildRateLimitHeaders, parseRateLimitHeader } from '../lib/ratelimit.mjs';
 import {
   PG_STATS_EXT_AUDIT_SQL,
@@ -647,6 +647,9 @@ export async function run(argv, io = {}) {
       } catch {
         throw dataError('RECEIPT_READ_FAILED', 'Could not read receipt JSON', 'Flag --receipt must point to a readable JSON receipt file.');
       }
+      if (receipts.length === 0) {
+        throw dataError('RECEIPT_MISSING', 'Receipt file contains no receipts', 'Flag --receipt must contain at least one receipt object.');
+      }
     }
     let publicKey = null;
     if (flags['--public-key']) {
@@ -835,66 +838,6 @@ export async function run(argv, io = {}) {
         exitCode: EXIT_CODES.CONFIG,
       }));
     }
-    let auditFd = null;
-    let onAudit = null;
-    const redactEncodedSecrets = Boolean(flags['--redact-encoded-secrets']);
-    if (flags['--audit-log']) {
-      let chain = null;
-      if (flags['--audit-chain']) {
-        let existing = '';
-        try {
-          if (fs.existsSync(flags['--audit-log'])) {
-            existing = fs.readFileSync(flags['--audit-log'], 'utf8').trim();
-          }
-        } catch (err) {
-          throw new CliError(createProblemDetails({
-            status: 500, errorCode: 'AUDIT_LOG_UNAVAILABLE', title: 'Could not read existing proxy audit chain',
-            detail: err.message, exitCode: EXIT_CODES.CONFIG,
-          }));
-        }
-        if (existing) {
-          const check = verifyAuditChain(existing);
-          if (!check.ok) {
-            throw new CliError(createProblemDetails({
-              status: 422, errorCode: 'AUDIT_CHAIN_CORRUPTED',
-              title: 'Existing audit chain failed verification',
-              detail: `Refusing to append to corrupted audit chain (${check.code}).`,
-              exitCode: EXIT_CODES.DATAERR,
-            }));
-          }
-          chain = createAuditChain({ genesisHash: check.head_hash, startSeq: check.verified_count });
-        } else {
-          chain = createAuditChain();
-        }
-      }
-      try {
-        auditFd = fs.openSync(flags['--audit-log'], 'a', 0o600);
-      } catch (err) {
-        throw new CliError(createProblemDetails({
-          status: 500, errorCode: 'AUDIT_LOG_UNAVAILABLE', title: 'Could not open proxy audit log',
-          detail: err.message, exitCode: EXIT_CODES.CONFIG,
-        }));
-      }
-      onAudit = (event) => {
-        // Headers, bodies and query strings are never in the event; redact again before writing.
-        const record = chain ? chain.append(event).entry : event;
-        const line = redactSecrets(JSON.stringify(record), { redactEncoded: redactEncodedSecrets }).text + '\n';
-        try { fs.writeSync(auditFd, line); } catch { /* logging failure must not crash the proxy */ }
-      };
-    }
-    const proxy = createCredentialInjectingProxy({
-      targetOrigin: flags['--target'],
-      getToken: () => token,
-      allowedPathPrefixes: flags['--allow-prefix'].split(',').map((s) => s.trim()).filter(Boolean),
-      allowInsecureTargetLocalhost: Boolean(flags['--allow-insecure-localhost']),
-      clientToken: env.AGENT_CLI_KIT_PROXY_CLIENT_TOKEN || null,
-      onAudit,
-      scrubUntrustedResponses: Boolean(flags['--scrub-untrusted-responses']),
-      redactEncodedSecrets,
-      correlationIds: Boolean(flags['--correlation-ids']),
-      ssrfGuard: Boolean(flags['--ssrf-guard']),
-      userAgent: flags['--user-agent'] ?? null,
-    });
     const listenArg = flags['--listen'] || '127.0.0.1:8787';
     let listenTarget;
     if (listenArg.startsWith('\\\\.\\pipe\\') || listenArg.startsWith('/')) {
@@ -933,14 +876,98 @@ export async function run(argv, io = {}) {
       }
       listenTarget = { host, port };
     }
-    const addr = await proxy.listen(listenTarget);
-    writeJson({ ok: true, listening: addr, target_origin: new URL(flags['--target']).origin });
-    await new Promise((resolve) => {
-      process.once('SIGINT', resolve);
-      process.once('SIGTERM', resolve);
-    });
-    await proxy.close();
-    if (auditFd !== null) fs.closeSync(auditFd);
+    const clientToken = env.AGENT_CLI_KIT_PROXY_CLIENT_TOKEN || null;
+    let auditFd = null;
+    let onAudit = null;
+    const redactEncodedSecrets = Boolean(flags['--redact-encoded-secrets']);
+    if (flags['--audit-log']) {
+      let chain = null;
+      let existingRaw = '';
+      if (fs.existsSync(flags['--audit-log'])) {
+        try {
+          existingRaw = fs.readFileSync(flags['--audit-log'], 'utf8');
+        } catch (err) {
+          throw new CliError(createProblemDetails({
+            status: 500, errorCode: 'AUDIT_LOG_UNAVAILABLE', title: 'Could not read existing proxy audit log',
+            detail: err.message, exitCode: EXIT_CODES.CONFIG,
+          }));
+        }
+      }
+      if (flags['--audit-chain']) {
+        const existing = existingRaw.trim();
+        if (existing) {
+          const check = verifyAuditChain(existing);
+          if (!check.ok) {
+            throw new CliError(createProblemDetails({
+              status: 422, errorCode: 'AUDIT_CHAIN_CORRUPTED',
+              title: 'Existing audit chain failed verification',
+              detail: `Refusing to append to corrupted audit chain (${check.code}).`,
+              exitCode: EXIT_CODES.DATAERR,
+            }));
+          }
+          chain = createAuditChain({ genesisHash: check.head_hash, startSeq: check.verified_count });
+        } else {
+          chain = createAuditChain();
+        }
+      }
+      let needsLeadingNewline = existingRaw.length > 0 && !existingRaw.endsWith('\n');
+      try {
+        auditFd = fs.openSync(flags['--audit-log'], 'a', 0o600);
+      } catch (err) {
+        throw new CliError(createProblemDetails({
+          status: 500, errorCode: 'AUDIT_LOG_UNAVAILABLE', title: 'Could not open proxy audit log',
+          detail: err.message, exitCode: EXIT_CODES.CONFIG,
+        }));
+      }
+      const auditExtraSecrets = [token, ...(clientToken ? encodeSecretVariants(clientToken) : [])];
+      const redactAuditValue = (val) => {
+        if (typeof val === 'string') {
+          return redactSecrets(val, { extraSecrets: auditExtraSecrets, redactEncoded: redactEncodedSecrets }).text;
+        }
+        if (Array.isArray(val)) return val.map(redactAuditValue);
+        if (val && typeof val === 'object') {
+          const out = {};
+          for (const [k, v] of Object.entries(val)) out[k] = redactAuditValue(v);
+          return out;
+        }
+        return val;
+      };
+      onAudit = (event) => {
+        // Redact before chain hashing so entry_hash always matches the persisted JSONL line verbatim.
+        const safeEvent = redactAuditValue(event);
+        const record = chain ? chain.append(safeEvent).entry : safeEvent;
+        const prefix = needsLeadingNewline ? '\n' : '';
+        needsLeadingNewline = false;
+        const line = `${prefix}${JSON.stringify(record)}\n`;
+        try { fs.writeSync(auditFd, line); } catch { /* logging failure must not crash the proxy */ }
+      };
+    }
+    try {
+      const proxy = createCredentialInjectingProxy({
+        targetOrigin: flags['--target'],
+        getToken: () => token,
+        allowedPathPrefixes: flags['--allow-prefix'].split(',').map((s) => s.trim()).filter(Boolean),
+        allowInsecureTargetLocalhost: Boolean(flags['--allow-insecure-localhost']),
+        clientToken,
+        onAudit,
+        scrubUntrustedResponses: Boolean(flags['--scrub-untrusted-responses']),
+        redactEncodedSecrets,
+        correlationIds: Boolean(flags['--correlation-ids']),
+        ssrfGuard: Boolean(flags['--ssrf-guard']),
+        userAgent: flags['--user-agent'] ?? null,
+      });
+      const addr = await proxy.listen(listenTarget);
+      writeJson({ ok: true, listening: addr, target_origin: new URL(flags['--target']).origin });
+      await new Promise((resolve) => {
+        process.once('SIGINT', resolve);
+        process.once('SIGTERM', resolve);
+      });
+      await proxy.close();
+    } finally {
+      if (auditFd !== null) {
+        try { fs.closeSync(auditFd); } catch { /* ignore */ }
+      }
+    }
     return EXIT_CODES.OK;
   }
 

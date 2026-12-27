@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import {
   AUDIT_CHAIN_SCHEMA,
   AUDIT_CONTROLS,
@@ -666,7 +667,7 @@ test('scaffold --include-installer generates hardened installer + atomic config-
 
     const installer = fs.readFileSync(path.join(tmpDir, 'scripts/install-cli.sh'), 'utf8');
     assert.ok(installer.includes("PROTO='=https'"));
-    assert.ok(installer.includes('curl --proto "$PROTO" --tlsv1.2'));
+    assert.ok(installer.includes('curl --proto "$PROTO" --proto-redir "$PROTO" --tlsv1.2'));
     assert.ok(installer.includes('sha256'));
     assert.ok(installer.trimEnd().endsWith('main "$@"'));
 
@@ -901,4 +902,287 @@ test('voice speculative read-only prefetch, barge-in spoken-prefix recording, an
   assert.equal(extScore.bargeInCount, 1);
   // Output contains no floats and round-trips through strict parseVoiceJson
   assert.deepEqual(parseVoiceJson(JSON.stringify(extScore)), extScore);
+});
+
+// --- Independent audit hardening regressions ---
+
+test('audit hardening: stalled SSE timeout/abort, incomplete EOF, and scrubbed event type', async () => {
+  // Stalled stream must resolve at maxDurationMs instead of hanging forever
+  const stalledRes = new Response(new ReadableStream({ start() {} }), {
+    headers: { 'content-type': 'text/event-stream' },
+  });
+  const t0 = Date.now();
+  const timed = await readBoundedSse(stalledRes, { maxDurationMs: 40 });
+  assert.equal(timed.closed_by, 'max_duration');
+  assert.equal(timed.truncated, true);
+  assert.equal(timed.epistemic_status, 'truncated');
+  assert.ok(Date.now() - t0 < 2000);
+
+  // Stalled stream must abort immediately when AbortSignal fires
+  const ac = new AbortController();
+  const stalledAbortRes = new Response(new ReadableStream({ start() {} }), {
+    headers: { 'content-type': 'text/event-stream' },
+  });
+  setTimeout(() => ac.abort(), 15);
+  const aborted = await readBoundedSse(stalledAbortRes, { maxDurationMs: 5000, signal: ac.signal });
+  assert.equal(aborted.closed_by, 'aborted');
+  assert.equal(aborted.epistemic_status, 'cancelled');
+
+  // Unterminated trailing frame must NOT be dispatched and must mark incomplete_eof + truncated
+  const partialSse = new Response('event: hit\ndata: {"complete":true}\n\nevent: hit\ndata: {"cut_off":1}\n', {
+    headers: { 'content-type': 'text/event-stream' },
+  });
+  const partialOut = await readBoundedSse(partialSse);
+  assert.equal(partialOut.count, 1);
+  assert.equal(partialOut.closed_by, 'incomplete_eof');
+  assert.equal(partialOut.truncated, true);
+  assert.equal(partialOut.epistemic_status, 'truncated');
+
+  // Event type with invisible Unicode BiDi/Tags is scrubbed when scrub: true
+  const dirtyTypeRes = new Response('event: hit\u202Eevil\ndata: ok\n\n', {
+    headers: { 'content-type': 'text/event-stream' },
+  });
+  const cleanedOut = await readBoundedSse(dirtyTypeRes, { scrub: true });
+  assert.equal(cleanedOut.events[0].event, 'hitevil');
+});
+
+test('audit hardening: DPoP/RFC 9421 invalid now/label rejection and canonical base64 replay resistance', () => {
+  const { publicJwk, privateKey } = generateDpopKeyPair('EdDSA');
+  const htu = 'https://api.example.com/v1/agent/ro/orders';
+  const proof = createDpopProof({ method: 'GET', url: htu, privateKey, publicJwk, now: 1800000000 });
+
+  assert.throws(() => verifyDpopProof(proof, { method: 'GET', url: htu, now: 'not-a-number' }), RangeError);
+  assert.throws(() => verifyDpopProof(proof, { method: 'GET', url: htu, now: Number.NaN }), RangeError);
+  assert.throws(() => verifyDpopProof(proof, { method: 'GET', url: htu, now: 0 }), RangeError);
+
+  const kp = crypto.generateKeyPairSync('ed25519');
+  const req = { method: 'GET', targetUri: htu, headers: {} };
+  const signed = signRequest(req, {
+    privateKey: kp.privateKey,
+    keyId: 'k1',
+    created: 1800000000,
+  });
+  assert.throws(() => verifyRequest({ ...req, headers: signed.headers }, {
+    publicKey: kp.publicKey,
+    now: 'bad',
+  }), RangeError);
+  assert.throws(() => verifyRequest({ ...req, headers: signed.headers }, {
+    publicKey: kp.publicKey,
+    now: 1800000000,
+    label: 'bad label!',
+  }), RangeError);
+
+  // Non-canonical base64 padding mutation must fail closed and never bypass replay cache
+  const seen = new Set();
+  const replayCache = {
+    checkAndRecord(k) {
+      if (seen.has(k)) return false;
+      seen.add(k);
+      return true;
+    },
+  };
+  const first = verifyRequest({ ...req, headers: signed.headers }, {
+    publicKey: kp.publicKey,
+    now: 1800000005,
+    replayCache,
+  });
+  assert.equal(first.ok, true);
+  // Stripping trailing '=' padding (non-canonical base64 that Buffer.from still decodes) must fail closed
+  const unpaddedSig = signed.headers.Signature.replace(/=+:/, ':');
+  assert.notEqual(unpaddedSig, signed.headers.Signature);
+  const mutated = verifyRequest({ ...req, headers: { ...signed.headers, Signature: unpaddedSig } }, {
+    publicKey: kp.publicKey,
+    now: 1800000005,
+    replayCache,
+  });
+  assert.equal(mutated.ok, false);
+  assert.equal(mutated.code, 'SIGNATURE_MALFORMED');
+});
+
+test('audit hardening: lowercase %xx secret encoding, proxy sentinel bypass/route_path redaction, and 204 No Content', async () => {
+  const secretWithPunct = 'agk_ro_live_7K4M2Q9P_sec+val/123456';
+  const variants = encodeSecretVariants(secretWithPunct);
+  const lowerPct = encodeURIComponent(secretWithPunct).replace(/%[0-9A-F]{2}/g, (m) => m.toLowerCase());
+  assert.ok(variants.includes(lowerPct));
+  assert.equal(redactSecrets(`leak=${lowerPct}`, { extraSecrets: [secretWithPunct], redactEncoded: true }).text, 'leak=[REDACTED]');
+
+  const upstreamToken = mintKey({ vendor: 'agk' }).token;
+  const sentinel = 'sent_tok_99_abcdef0123456789ABCDEF012345';
+  const auditEvents = [];
+  const upstream = http.createServer((req, res) => {
+    if (req.url === '/v1/agent/ro/empty') {
+      res.writeHead(204);
+      res.end();
+      return;
+    }
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ ok: true }));
+  });
+  await new Promise((r) => upstream.listen(0, '127.0.0.1', r));
+  let proxy = null;
+  try {
+    const upPort = upstream.address().port;
+    proxy = createCredentialInjectingProxy({
+      targetOrigin: `http://127.0.0.1:${upPort}`,
+      getToken: () => upstreamToken,
+      allowedPathPrefixes: ['/v1/agent/ro/'],
+      allowInsecureTargetLocalhost: true,
+      clientToken: sentinel,
+      onAudit: (ev) => auditEvents.push(ev),
+    });
+    const addr = await proxy.listen({ host: '127.0.0.1', port: 0 });
+    // Partially lowercase percent-encoded sentinel in URL path must be blocked AND redacted in audit route_path
+    const partialLowerSentinel = `%73ent%5f${sentinel.slice(5)}`;
+    const leakPathRes = await httpRequest({
+      port: addr.port,
+      reqPath: `/v1/agent/ro/${partialLowerSentinel}`,
+      headers: { Authorization: `Bearer ${sentinel}` },
+    });
+    assert.equal(leakPathRes.status, 403);
+    assert.equal(JSON.parse(leakPathRes.body).error_code, 'PLACEHOLDER_LOCATION_DENIED');
+    assert.equal(auditEvents.length, 1);
+    assert.equal(auditEvents[0].route_path.includes(sentinel), false);
+    assert.equal(auditEvents[0].route_path.includes(partialLowerSentinel), false);
+    assert.equal(auditEvents[0].route_path, '/v1/agent/ro/[REDACTED]');
+
+    // Lowercase percent-encoded sentinel in query string must be blocked
+    const leakLowerQuery = await httpRequest({
+      port: addr.port,
+      reqPath: `/v1/agent/ro/orders?q=${partialLowerSentinel}`,
+      headers: { Authorization: `Bearer ${sentinel}` },
+    });
+    assert.equal(leakLowerQuery.status, 403);
+    assert.equal(JSON.parse(leakLowerQuery.body).error_code, 'PLACEHOLDER_LOCATION_DENIED');
+
+    // 204 No Content must omit Content-Length and return 0 bytes
+    const res204 = await httpRequest({
+      port: addr.port,
+      reqPath: '/v1/agent/ro/empty',
+      headers: { Authorization: `Bearer ${sentinel}` },
+    });
+    assert.equal(res204.status, 204);
+    assert.equal(res204.headers['content-length'], undefined);
+    assert.equal(res204.body, '');
+  } finally {
+    if (proxy) await proxy.close();
+    await new Promise((r) => upstream.close(r));
+  }
+});
+
+test('audit hardening: Merkle entryHash enforcement, empty receipt fail-closed, mcp-pin duplicates/paths, epistemic count:0, replay quoting, ratelimit httpStatus, config-store recursion, C37/C39', async () => {
+  // 1) Audit-chain Merkle & empty receipts fail closed
+  const { privateKey, publicKey } = crypto.generateKeyPairSync('ed25519');
+  const chain = createAuditChain({ epochSize: 2, privateKey, keyId: 'k1' });
+  chain.append({ ok: true });
+  chain.sealEpoch();
+  const proof = chain.getInclusionProof(0);
+  assert.equal(verifyMerkleProof({
+    leafHash: proof.leaf_hash,
+    index: proof.index,
+    total: proof.total,
+    proof: proof.proof,
+    root: proof.root,
+  }).code, 'MERKLE_ENTRY_HASH_REQUIRED');
+
+  const jsonl = chain.entries().map((e) => JSON.stringify(e)).join('\n') + '\n';
+  assert.equal(verifyAuditChain(jsonl, { receipts: [], publicKey }).code, 'RECEIPT_MISSING');
+
+  const tmpDir = makeTempDir('agk-hardening-');
+  try {
+    const logPath = path.join(tmpDir, 'audit.jsonl');
+    const emptyReceiptPath = path.join(tmpDir, 'empty.json');
+    fs.writeFileSync(logPath, jsonl, 'utf8');
+    fs.writeFileSync(emptyReceiptPath, '[]', 'utf8');
+    const cliEmptyReceipt = await runCli(['audit-log', 'verify', '--file', logPath, '--receipt', emptyReceiptPath]);
+    assert.equal(cliEmptyReceipt.code, EXIT_CODES.DATAERR);
+    assert.equal(cliEmptyReceipt.json.error_code, 'RECEIPT_MISSING');
+
+    // 2) MCP pin exact duplicate collision, NaN jaccard rejection, ..config.json & ././ normalization, traversal rejection
+    const dupCol = detectToolCollisions([
+      { name: 'read_item', description: 'Read one item' },
+      { name: 'read_item', description: 'Shadowed item' },
+    ]);
+    assert.equal(dupCol.ok, false);
+    assert.equal(dupCol.collisions[0].code, 'TOOL_NAME_EXACT_COLLISION');
+    assert.throws(() => detectToolCollisions([{ name: 'a' }], { descriptionJaccardThreshold: Number.NaN }), RangeError);
+
+    fs.writeFileSync(path.join(tmpDir, '..config.json'), '{"ok":true}\n', 'utf8');
+    fs.writeFileSync(path.join(tmpDir, 'tool.mjs'), 'export const x = 1;\n', 'utf8');
+    const pinned = pinToolArtifacts(['..config.json', '././tool.mjs'], { baseDir: tmpDir });
+    assert.ok(Object.hasOwn(pinned, '..config.json'));
+    assert.ok(Object.hasOwn(pinned, 'tool.mjs'));
+    const verifiedArt = verifyToolArtifacts(pinned, { baseDir: tmpDir, livePaths: ['..config.json', './tool.mjs'] });
+    assert.equal(verifiedArt.ok, true);
+    assert.throws(() => verifyToolSnapshot({
+      schema: 'agent-cli-kit/mcp-tool-pin/v1',
+      server: 'srv',
+      tools: {},
+      artifacts: { '../escape.js': { sha256: 'a'.repeat(64) } },
+    }, []), TypeError);
+
+    // 3) Epistemic verdict count: 0 and all-not_applicable edge cases
+    assert.equal(derivePartialState({
+      status: 'complete',
+      sections: { a: { status: 'ok', count: 0 }, b: { status: 'absent', count: 0 } },
+    }).epistemic_verdict, 'confirmed_absent');
+    assert.equal(derivePartialState({
+      status: 'complete',
+      sections: { a: { status: 'not_applicable' } },
+    }).epistemic_verdict, 'undetermined');
+    assert.equal(derivePartialState({
+      status: 'partial',
+      sections: { a: { status: 'ok', count: 0 }, b: { status: 'timeout' } },
+    }).epistemic_verdict, 'undetermined');
+
+    // 4) Replay snippets block `key` and POSIX-quote shell metacharacters
+    assert.throws(() => buildReplaySnippets({
+      endpoint: 'https://api.example.org/v1',
+      resource: 'orders',
+      params: { key: 'secret-value' },
+    }), /QUERY_TOKEN_FORBIDDEN|credential/i);
+    const quoted = buildReplaySnippets({
+      endpoint: 'https://api.example.org/v1',
+      resource: 'orders',
+      params: { q: 'foo; rm -rf /' },
+    });
+    assert.ok(quoted.cli.includes("'foo; rm -rf /'"));
+
+    // 5) classifyRateLimitError accepts httpStatus alias
+    assert.equal(classifyRateLimitError({ httpStatus: 503, body: { error: 'slow_down' } }).status, 503);
+
+    // 6) Scaffold installer uses --proto-redir and config-store rejects nested secrets
+    const scafDir = path.join(tmpDir, 'scaf');
+    scaffoldAgentCliProject({
+      outDir: scafDir,
+      vendor: 'agk',
+      targetHost: 'api.example.org',
+      resources: ['orders'],
+      includeInstaller: true,
+    });
+    const installer = fs.readFileSync(path.join(scafDir, 'scripts/install-cli.sh'), 'utf8');
+    assert.ok(installer.includes('--proto-redir "$PROTO"'));
+    const cfgStorePath = path.join(scafDir, 'cli/config-store.mjs');
+    const { saveNonSecretConfig } = await import(pathToFileURL(cfgStorePath).href);
+    assert.throws(() => saveNonSecretConfig(path.join(tmpDir, 'c.json'), { auth: { api_key: 'bad' } }), RangeError);
+    assert.throws(() => saveNonSecretConfig(path.join(tmpDir, 'c.json'), { list: [{ token: 'bad' }] }), RangeError);
+
+    // 7) C37 catches second unwrapped current_setting & GRANT ALL on matview; C39 catches -I after script & py.exe
+    const auditDir = path.join(tmpDir, 'audit-target');
+    fs.mkdirSync(auditDir, { recursive: true });
+    fs.writeFileSync(path.join(auditDir, 'rls.sql'), [
+      "CREATE POLICY p2 ON app.orders FOR SELECT USING (t = NULLIF(current_setting('app.t', true), '') AND o = current_setting('app.o', true));",
+      'CREATE MATERIALIZED VIEW app.mv_a AS SELECT 1;',
+      'GRANT ALL ON app.mv_a TO agk_ro;',
+    ].join('\n'), 'utf8');
+    fs.writeFileSync(path.join(auditDir, 'run.mjs'), [
+      "import { spawn } from 'node:child_process';",
+      "spawn('python3', ['script.py', '-I']);",
+      "spawn('py.exe', ['script.py']);",
+    ].join('\n'), 'utf8');
+    const rep = auditProject(auditDir);
+    assert.equal(rep.by_control.C37, 2);
+    assert.equal(rep.by_control.C39, 2);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
 });

@@ -300,24 +300,27 @@ class VoiceSession:
             self._pending_spec = entry
 
         def is_active():
-            return not entry.cancelled
+            with self._lock:
+                return not entry.cancelled
 
         def worker():
             try:
                 value = fetch_row(max_age_ms, is_active)
-                if entry.cancelled:
+                if not is_active():
                     ok, reason, result = False, "cancelled", None
                 elif (self._clock() - started) * 1000 > max_age_ms:
                     ok, reason, result = False, "deadline_exceeded", None
                 else:
                     ok, reason, result = True, "ok", value
             except TimeoutError:
-                ok, reason, result = False, ("deadline_exceeded" if not entry.cancelled else "cancelled"), None
+                ok, reason, result = False, ("deadline_exceeded" if is_active() else "cancelled"), None
             except VoiceReadError as exc:
-                ok, reason, result = False, (exc.status if not entry.cancelled else "cancelled"), None
+                ok, reason, result = False, (exc.status if is_active() else "cancelled"), None
             except Exception:
-                ok, reason, result = False, ("error" if not entry.cancelled else "cancelled"), None
+                ok, reason, result = False, ("error" if is_active() else "cancelled"), None
             with self._lock:
+                if entry.cancelled:
+                    ok, reason, result = False, "cancelled", None
                 entry.ok = ok
                 entry.reason = reason
                 entry.value = result
@@ -384,13 +387,14 @@ class VoiceTurn:
         if (self._session._clock() - start) * 1000 >= budget:
             return withheld("deadline_exceeded")
         answer = project_voice_answer(response, spec)
-        if not self.current():
-            return withheld("cancelled")
-        if self._elapsed() > self._plan["synthesisByMs"]:
-            return withheld("deadline_exceeded")
-        if answer["speakable"]:
-            self._accepted = answer.copy()
-            self._answer = answer
+        with self._session._lock:
+            if self._session._revision != self._revision:
+                return withheld("cancelled")
+            if self._elapsed() > self._plan["synthesisByMs"]:
+                return withheld("deadline_exceeded")
+            if answer["speakable"]:
+                self._accepted = answer.copy()
+                self._answer = answer
         return answer
 
     def query(self, expected, fetch_row):
@@ -430,7 +434,9 @@ class VoiceTurn:
 
         if pending is not None:
             age_ms = (self._session._clock() - pending.started) * 1000
-            matched = (not pending.cancelled and pending.key == key
+            with self._session._lock:
+                not_cancelled = not pending.cancelled
+            matched = (not_cancelled and pending.key == key
                        and math.isfinite(age_ms) and 0 <= age_ms <= pending.max_age_ms)
             if matched:
                 deadline_wall = time.monotonic() + (budget / 1000)
@@ -463,15 +469,15 @@ class VoiceTurn:
                         self._session._stats["speculativeMisses"] += 1
                     return withheld("stale")
                 answer = project_voice_answer(value, spec)
-                if not self.current():
-                    return withheld("cancelled")
-                if self._elapsed() > self._plan["synthesisByMs"]:
-                    return withheld("deadline_exceeded")
                 with self._session._lock:
+                    if self._session._revision != self._revision:
+                        return withheld("cancelled")
+                    if self._elapsed() > self._plan["synthesisByMs"]:
+                        return withheld("deadline_exceeded")
                     self._session._stats["speculativeHits"] += 1
-                if answer["speakable"]:
-                    self._accepted = answer.copy()
-                    self._answer = answer
+                    if answer["speakable"]:
+                        self._accepted = answer.copy()
+                        self._answer = answer
                 return answer
             with self._session._lock:
                 pending.cancelled = True
@@ -485,16 +491,16 @@ class VoiceTurn:
             raise ValueError("spoken_chars must be an int in 0..100000")
         if interrupted_at_ms is not None and (type(interrupted_at_ms) is not int or not 0 <= interrupted_at_ms <= 600000):
             raise ValueError("interrupted_at_ms must be None or an int in 0..600000")
-        had_accepted = self._accepted is not None
-        text = self._accepted["text"] if had_accepted else ""
-        total_chars = len(text)
-        clamped = min(spoken_chars, total_chars)
-        spoken_prefix = text[:clamped]
         with self._session._lock:
+            had_accepted = self._accepted is not None
+            text = self._accepted["text"] if had_accepted else ""
             if self._session._revision == self._revision:
                 self._session._revision += 1
                 self._session._cond.notify_all()
             self._session._stats["bargeIns"] += 1
+        total_chars = len(text)
+        clamped = min(spoken_chars, total_chars)
+        spoken_prefix = text[:clamped]
         return dict(
             contract=BARGE_IN,
             revision=self._revision,
@@ -508,12 +514,16 @@ class VoiceTurn:
         )
 
     def can_synthesize(self, answer):
-        return (self._accepted is not None and answer is self._answer and answer == self._accepted and self.current()
-                and self._elapsed() <= self._plan["synthesisByMs"])
+        with self._session._lock:
+            return (self._accepted is not None and answer is self._answer and answer == self._accepted
+                    and self._session._revision == self._revision
+                    and self._elapsed() <= self._plan["synthesisByMs"])
 
     def can_start_playback(self, answer):
-        return (self._accepted is not None and answer is self._answer and answer == self._accepted and self.current()
-                and self._elapsed() <= self._plan["playbackByMs"])
+        with self._session._lock:
+            return (self._accepted is not None and answer is self._answer and answer == self._accepted
+                    and self._session._revision == self._revision
+                    and self._elapsed() <= self._plan["playbackByMs"])
 
 
 def _main(argv):
