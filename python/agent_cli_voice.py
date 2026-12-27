@@ -15,6 +15,7 @@ from datetime import date
 ANSWER = "agent-cli-kit/voice/answer/v1"
 PLAN = "agent-cli-kit/voice/plan/v1"
 SCORE = "agent-cli-kit/voice/score/v1"
+BARGE_IN = "agent-cli-kit/voice/barge-in/v1"
 _UNITS = {"EA": "개", "kg": "킬로그램", "g": "그램", "m": "미터",
           "mm": "밀리미터", "L": "리터", "BOX": "상자", "SET": "세트"}
 _FIELDS = {"id": "id", "unit": "unit", "value": "value"}
@@ -119,6 +120,17 @@ def validate_answer_spec(spec):
     return {**spec, "fields": fields.copy()}
 
 
+def answer_spec_key(spec):
+    """Canonical deterministic key for lossless speculative prefetch matching."""
+    s = validate_answer_spec(spec)
+    return json.dumps(
+        [s["site"], s["command"], s["screen"], s["id"], s["unit"], s["asOf"],
+         s.get("locale", "en"), s["fields"]["id"], s["fields"]["value"], s["fields"]["unit"]],
+        ensure_ascii=False,
+        separators=(",", ":"),
+    )
+
+
 def project_voice_answer(response, expected):
     spec = validate_answer_spec(expected)
     if (not isinstance(response, dict) or
@@ -173,7 +185,23 @@ def score_voice_turns(observations):
             or not _whole(target) or not 1 <= target <= 60000):
         raise ValueError("Invalid sample count or threshold")
     first, complete = [], []
+    has_spec, spec_hits, spec_misses, spec_none = False, 0, 0, 0
+    has_barge_in, barge_in_count = False, 0
     for t in turns:
+        if isinstance(t, dict):
+            spec_tag = t.get("speculative")
+            if spec_tag in ("hit", "miss", "none"):
+                has_spec = True
+                if spec_tag == "hit":
+                    spec_hits += 1
+                elif spec_tag == "miss":
+                    spec_misses += 1
+                else:
+                    spec_none += 1
+            if type(t.get("bargeIn")) is bool:
+                has_barge_in = True
+                if t["bargeIn"]:
+                    barge_in_count += 1
         if (not isinstance(t, dict) or t.get("status") != "ok"
                 or t.get("cancelled") is not False or t.get("previousSpeech") is not False
                 or not all(t.get(k) is True for k in ("valueOk", "unitOk", "scopeOk", "freshnessOk"))
@@ -188,9 +216,33 @@ def score_voice_turns(observations):
     rank = math.ceil(len(turns) * 0.95)
     def p95(values):
         return sorted(values)[rank - 1] if len(values) >= rank else None
-    return dict(contract=SCORE, targetMs=target, attempts=len(turns), met=met,
-                late=len(first) - met, invalid=len(turns) - len(first),
-                firstUpperP95Ms=p95(first), completeP95Ms=p95(complete))
+    result = dict(contract=SCORE, targetMs=target, attempts=len(turns), met=met,
+                  late=len(first) - met, invalid=len(turns) - len(first),
+                  firstUpperP95Ms=p95(first), completeP95Ms=p95(complete))
+    if has_spec:
+        spec_total = spec_hits + spec_misses
+        result["speculative"] = dict(
+            hits=spec_hits,
+            misses=spec_misses,
+            none=spec_none,
+            hitRateBps=(spec_hits * 10000) // spec_total if spec_total > 0 else None,
+        )
+    if has_barge_in:
+        result["bargeInCount"] = barge_in_count
+    return result
+
+
+class _Speculation:
+    def __init__(self, key, started, max_age_ms):
+        self.key = key
+        self.started = started
+        self.max_age_ms = max_age_ms
+        self.done = False
+        self.cancelled = False
+        self.consumed = False
+        self.ok = False
+        self.reason = "error"
+        self.value = None
 
 
 class VoiceSession:
@@ -200,17 +252,99 @@ class VoiceSession:
         self._clock = clock
         self._options = options
         self._lock = threading.Lock()
+        self._cond = threading.Condition(self._lock)
         self._revision = 0
+        self._pending_spec = None
+        self._stats = dict(
+            speculations=0,
+            speculativeHits=0,
+            speculativeMisses=0,
+            speculativeCancelled=0,
+            bargeIns=0,
+        )
+
+    def _cancel_pending_spec_locked(self, count_cancel=True):
+        prev = self._pending_spec
+        self._pending_spec = None
+        if prev is not None:
+            if not prev.consumed and count_cancel:
+                self._stats["speculativeCancelled"] += 1
+            prev.cancelled = True
+            prev.done = True
+            self._cond.notify_all()
 
     def cancel(self):
         with self._lock:
             self._revision += 1
+            self._cancel_pending_spec_locked(count_cancel=True)
+            self._cond.notify_all()
+
+    def stats(self):
+        with self._lock:
+            return self._stats.copy()
+
+    def speculate(self, candidate_spec, fetch_row, *, max_age_ms=2000):
+        """Lossless speculative read-only prefetch validated on turn.commit_or_query."""
+        if not callable(fetch_row):
+            raise TypeError("Expected a read callback")
+        if type(max_age_ms) is not int or not 1 <= max_age_ms <= 60000:
+            raise ValueError("max_age_ms must be an int in 1..60000")
+        key = answer_spec_key(candidate_spec)
+        started = self._clock()
+        if not math.isfinite(started):
+            raise ValueError("Invalid clock reading")
+        entry = _Speculation(key, started, max_age_ms)
+        with self._lock:
+            self._cancel_pending_spec_locked(count_cancel=True)
+            self._stats["speculations"] += 1
+            self._pending_spec = entry
+
+        def is_active():
+            return not entry.cancelled
+
+        def worker():
+            try:
+                value = fetch_row(max_age_ms, is_active)
+                if entry.cancelled:
+                    ok, reason, result = False, "cancelled", None
+                elif (self._clock() - started) * 1000 > max_age_ms:
+                    ok, reason, result = False, "deadline_exceeded", None
+                else:
+                    ok, reason, result = True, "ok", value
+            except TimeoutError:
+                ok, reason, result = False, ("deadline_exceeded" if not entry.cancelled else "cancelled"), None
+            except VoiceReadError as exc:
+                ok, reason, result = False, (exc.status if not entry.cancelled else "cancelled"), None
+            except Exception:
+                ok, reason, result = False, ("error" if not entry.cancelled else "cancelled"), None
+            with self._lock:
+                entry.ok = ok
+                entry.reason = reason
+                entry.value = result
+                entry.done = True
+                self._cond.notify_all()
+
+        thread = threading.Thread(target=worker, daemon=True)
+        thread.start()
+
+        def cancel_handle():
+            with self._lock:
+                if self._pending_spec is entry:
+                    self._cancel_pending_spec_locked(count_cancel=True)
+                elif not entry.consumed and not entry.cancelled:
+                    self._stats["speculativeCancelled"] += 1
+                    entry.cancelled = True
+                    entry.done = True
+                    self._cond.notify_all()
+
+        return dict(key=key, cancel=cancel_handle)
 
     def begin(self, elapsed_ms):
         plan = plan_voice_turn({**self._options, "elapsedMs": elapsed_ms})
         start = self._clock()
         with self._lock:
             self._revision += 1
+            self._cond.notify_all()
             return VoiceTurn(self, self._revision, plan, start)
 
 
@@ -235,18 +369,7 @@ class VoiceTurn:
     def remaining(self):
         return plan_voice_turn({**self._session._options, "elapsedMs": self._elapsed()})
 
-    def query(self, expected, fetch_row):
-        """Call a trusted reader once, passing its time limit and revision check."""
-        spec = validate_answer_spec(expected)
-        with self._session._lock:
-            if self._session._revision != self._revision:
-                return withheld("cancelled")
-            if self._issued:
-                return withheld("already_requested")
-            self._issued = True
-        budget = self.remaining()["lookupMs"]
-        if not budget:
-            return withheld("deadline_exceeded")
+    def _run_fetch(self, spec, fetch_row, budget):
         start = self._session._clock()
         try:
             response = fetch_row(budget, self.current)
@@ -269,6 +392,120 @@ class VoiceTurn:
             self._accepted = answer.copy()
             self._answer = answer
         return answer
+
+    def query(self, expected, fetch_row):
+        """Call a trusted reader once, passing its time limit and revision check."""
+        spec = validate_answer_spec(expected)
+        with self._session._lock:
+            if self._session._revision != self._revision:
+                return withheld("cancelled")
+            if self._issued:
+                return withheld("already_requested")
+            self._issued = True
+        budget = self.remaining()["lookupMs"]
+        if not budget:
+            return withheld("deadline_exceeded")
+        return self._run_fetch(spec, fetch_row, budget)
+
+    def commit_or_query(self, expected, fetch_row):
+        """Use matching fresh speculative prefetch if available; otherwise query normally."""
+        if not callable(fetch_row):
+            raise TypeError("Expected a read callback")
+        spec = validate_answer_spec(expected)
+        key = answer_spec_key(spec)
+        with self._session._lock:
+            if self._session._revision != self._revision:
+                return withheld("cancelled")
+            if self._issued:
+                return withheld("already_requested")
+            budget = self.remaining()["lookupMs"]
+            if not budget:
+                self._session._cancel_pending_spec_locked(count_cancel=True)
+                return withheld("deadline_exceeded")
+            self._issued = True
+            pending = self._session._pending_spec
+            self._session._pending_spec = None
+            if pending is not None:
+                pending.consumed = True
+
+        if pending is not None:
+            age_ms = (self._session._clock() - pending.started) * 1000
+            matched = (not pending.cancelled and pending.key == key
+                       and math.isfinite(age_ms) and 0 <= age_ms <= pending.max_age_ms)
+            if matched:
+                deadline_wall = time.monotonic() + (budget / 1000)
+                with self._session._lock:
+                    while not pending.done and self._session._revision == self._revision:
+                        rem = deadline_wall - time.monotonic()
+                        if rem <= 0:
+                            break
+                        self._session._cond.wait(timeout=rem)
+                    done = pending.done
+                    still_current = self._session._revision == self._revision
+                    ok, reason, value = pending.ok, pending.reason, pending.value
+                    if not still_current:
+                        pending.cancelled = True
+                        self._session._stats["speculativeCancelled"] += 1
+                    elif not done:
+                        pending.cancelled = True
+                        self._session._stats["speculativeMisses"] += 1
+                if not still_current:
+                    return withheld("cancelled")
+                if not done:
+                    return withheld("deadline_exceeded")
+                if not ok:
+                    with self._session._lock:
+                        self._session._stats["speculativeMisses"] += 1
+                    return withheld(reason)
+                final_age = (self._session._clock() - pending.started) * 1000
+                if not math.isfinite(final_age) or final_age < 0 or final_age > pending.max_age_ms:
+                    with self._session._lock:
+                        self._session._stats["speculativeMisses"] += 1
+                    return withheld("stale")
+                answer = project_voice_answer(value, spec)
+                if not self.current():
+                    return withheld("cancelled")
+                if self._elapsed() > self._plan["synthesisByMs"]:
+                    return withheld("deadline_exceeded")
+                with self._session._lock:
+                    self._session._stats["speculativeHits"] += 1
+                if answer["speakable"]:
+                    self._accepted = answer.copy()
+                    self._answer = answer
+                return answer
+            with self._session._lock:
+                pending.cancelled = True
+                self._session._stats["speculativeMisses"] += 1
+                self._session._cond.notify_all()
+        return self._run_fetch(spec, fetch_row, budget)
+
+    def record_barge_in(self, spoken_chars, interrupted_at_ms=None):
+        """Record spoken prefix on user interruption and invalidate this turn."""
+        if type(spoken_chars) is not int or not 0 <= spoken_chars <= 100000:
+            raise ValueError("spoken_chars must be an int in 0..100000")
+        if interrupted_at_ms is not None and (type(interrupted_at_ms) is not int or not 0 <= interrupted_at_ms <= 600000):
+            raise ValueError("interrupted_at_ms must be None or an int in 0..600000")
+        had_accepted = self._accepted is not None
+        text = self._accepted["text"] if had_accepted else ""
+        total_chars = len(text)
+        clamped = min(spoken_chars, total_chars)
+        spoken_prefix = text[:clamped]
+        with self._session._lock:
+            if self._session._revision == self._revision:
+                self._session._revision += 1
+                self._session._cond.notify_all()
+            self._session._stats["bargeIns"] += 1
+        return dict(
+            contract=BARGE_IN,
+            revision=self._revision,
+            cancelled=True,
+            hadAcceptedAnswer=had_accepted,
+            spokenChars=clamped,
+            totalChars=total_chars,
+            spokenPrefix=spoken_prefix,
+            truncated=clamped < total_chars,
+            interruptedAtMs=interrupted_at_ms,
+        )
 
     def can_synthesize(self, answer):
         return (self._accepted is not None and answer is self._answer and answer == self._accepted and self.current()

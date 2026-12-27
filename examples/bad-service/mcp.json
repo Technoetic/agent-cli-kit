@@ -5,6 +5,11 @@
       "type": "stdio",
       "command": "npx",
       "args": ["-y", "some-mcp-server"]
+    },
+    "unisolated-python": {
+      "type": "stdio",
+      "command": "python3",
+      "args": ["worker.py"]
     }
   }
 }

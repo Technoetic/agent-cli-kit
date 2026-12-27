@@ -2,6 +2,17 @@
 
 All notable changes to `agent-cli-kit` are documented in this file.
 
+## [0.10.0] - 2026-12-27
+
+Zero-dependency security hardening, epistemic API contracts, cryptographic agility, and speculative voice extensions across Node.js (`>=22.16.0`) and Python 3.12 stdlib. Defaults stay backward-compatible with v0.9.0.
+
+- **Proxy & scrubber hardening (`lib/proxy.mjs`, `lib/scrubber.mjs`):** Single-step DNS resolution + dial pinning under `ssrfGuard: true` (closes DNS-rebinding TOCTOU while keeping `Host` and TLS SNI); opt-in `redactEncodedSecrets` / `--redact-encoded-secrets` (`encodeSecretVariants`: Base64/Base64URL/hex/URL-encoded); Zylos §4.3 `403 PLACEHOLDER_LOCATION_DENIED` when `clientToken` appears outside `Authorization`.
+- **Tamper-evident audit chains (`lib/audit-chain.mjs`, `agent-cli-kit/audit-chain`):** Hash-chained JSONL logs (`createAuditChain`, `verifyAuditChain`), RFC 6962 domain-separated Merkle trees/proofs (`buildMerkleTree`, `verifyMerkleProof`), Ed25519 epoch receipts (`signAuditReceipt`, `verifyAuditReceiptSignature`), CLI `audit-log verify`, and `proxy --audit-chain` (verifies and resumes existing chains or fails closed).
+- **40 static controls (`C01`–`C40`) & PostgreSQL DBA SQL (`lib/audit.mjs`, `lib/pg.mjs`):** Upgraded `C27` to PostgreSQL CVE-2025-1094 (`17.3`/`16.7`/`15.11`/`14.16`/`13.19`) + PgBouncer `>= 1.26.2` (CVE-2026-107350); added `C37` (RLS `NULLIF(current_setting(..., true), '')` & materialized view `GRANT`), `C38` (wildcard `0.0.0.0`/`::` & local `createServer` Host/Origin DNS-rebinding), `C39` (Python `-I` isolated mode), and `C40` (sensitive payloads in URL query strings); exported `PG_STATS_EXT_AUDIT_SQL`, `PG_TLS_PQC_AUDIT_SQL`, and `RLS_POLICY_AUDIT_SQL`.
+- **BioQ / AstroQ read-result & rate-limit contracts (`lib/read-result.mjs`, `lib/ratelimit.mjs`):** 3-value `epistemic_verdict` (`confirmed_present`/`confirmed_absent`/`undetermined`/`failed`), `classifyServiceGate` `warnings[]` & `/ready` (`not_ready`), `extractCacheHonesty()`, `normalizeCatalogSnapshot()`, `buildReplaySnippets()`, bounded SSE reader `readBoundedSse()`, `X-RateLimit-Kind` + `classifyRateLimitError()`, `not_found_is_proof_of_absence`, and 304 cache `generation_warning`.
+- **ETUDE artifact pinning, ToolTweak collisions & installer scaffold (`lib/mcp-pin.mjs`, `lib/scaffold.mjs`):** `pinToolArtifacts()`/`verifyToolArtifacts()` + CLI `mcp-pin sign|verify --artifacts`, `detectToolCollisions()` + CLI `mcp-pin collisions`, and opt-in `scaffold --include-installer` (`scripts/install-cli.sh` + atomic `cli/config-store.mjs`).
+- **RFC 9449 DPoP, ML-DSA agility & speculative voice (`lib/dpop.mjs`, `lib/http-message-signature.mjs`, `lib/voice-session.mjs`, `lib/voice-answer.mjs`, `python/agent_cli_voice.py`):** Offline `ES256`/`EdDSA` DPoP + CLI `dpop verify`; `detectSignatureAlgorithms()` + opt-in `ml-dsa-65`/`ml-dsa-87` (fail-closed `UNSUPPORTED_ALGORITHM` on Node 22, native on Node 24.7+) + `doctor` reporting; lossless `session.speculate()` + `turn.commitOrQuery()`/`commit_or_query()`, `turn.recordBargeIn()`/`record_barge_in()`, `session.stats()`, `answerSpecKey()`/`answer_spec_key()`, and additive integer-only `speculative.hitRateBps`/`bargeInCount` in `scoreVoiceTurns()`/`score_voice_turns()` with cross-runtime Node/Python parity. See `docs/releases/v0.10.0.md`.
+
 ## [0.9.0] - 2026-12-27
 
 - Added three offline voice commands and a Python 3.12 standard-library implementation. Both runtimes validate a single quantity, keep zero distinct from missing data and exclude free text.

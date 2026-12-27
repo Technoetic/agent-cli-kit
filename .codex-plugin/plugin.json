@@ -1,7 +1,7 @@
 {
   "name": "agent-cli-kit",
-  "version": "0.9.0",
-  "description": "Design and audit read-only agent CLIs with 70-byte keys, a Tier-1 proxy, MCP tool pinning, PostgreSQL isolation and 36 controls. Verify spoken quantities, track deadlines and score caller-side latency in Node.js or Python.",
+  "version": "0.10.0",
+  "description": "Design and audit read-only agent CLIs with 70-byte keys, a Tier-1 proxy, tamper-evident audit chains, MCP tool/artifact pinning, DPoP, PostgreSQL isolation and 40 controls. Verify spoken quantities, speculative prefetch, track deadlines and score caller-side latency in Node.js or Python.",
   "author": {
     "name": "Technoetic"
   },
@@ -11,7 +11,7 @@
   "skills": "./skills/",
   "interface": {
     "displayName": "Agent CLI Kit",
-    "shortDescription": "Read-only agent CLIs, voice queries, 70B keys, a Tier-1 proxy, and 36 audit controls.",
+    "shortDescription": "Read-only agent CLIs, voice queries, 70B keys, a Tier-1 proxy, audit chains, and 40 audit controls.",
     "developerName": "Technoetic",
     "category": "Coding",
     "capabilities": [
@@ -19,7 +19,7 @@
       "Write"
     ],
     "defaultPrompt": [
-      "Audit this repository with agent-cli-kit against all 36 agent CLI, key, and latency-budget security controls (C01-C36).",
+      "Audit this repository with agent-cli-kit against all 40 agent CLI, key, transport, PostgreSQL, MCP supply-chain, and latency-budget security controls (C01-C40).",
       "Scaffold a read-only remote-query CLI, API auth middleware, and PostgreSQL Track A/B DDL.",
       "Test a read-only voice lookup with synthetic data and measure how long callers wait for the correct quantity."
     ],

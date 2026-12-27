@@ -71,4 +71,30 @@ export async function fetchBoundedPages(fetchPage, { maxPages = 5 } = {}) {
   return { rows, truncated: Boolean(cursor) };
 }
 
+// C38 clean: local agent HTTP server checks Host and rejects browser Origin, binds loopback only.
+export function createGuardedLocalServer(httpModule, handler) {
+  const server = httpModule.createServer((req, res) => {
+    const host = String(req.headers.host || '');
+    if (!/^(?:127\.0\.0\.1|localhost|\[::1\])(?::\d+)?$/i.test(host) || req.headers.origin) {
+      res.writeHead(403, { 'Content-Type': PROBLEM_CONTENT_TYPE });
+      res.end(JSON.stringify(createProblemDetails({ status: 403, errorCode: 'HOST_ORIGIN_DENIED', title: 'Forbidden host or origin' })));
+      return;
+    }
+    handler(req, res);
+  });
+  return { start: () => server.listen(0, '127.0.0.1'), server };
+}
+
+// C40 clean: sensitive lookup payloads go in bounded POST JSON bodies, never URL query strings.
+export async function lookupSensitivePayload(baseUrl, payload, bearerHeader) {
+  const target = new URL('/v1/lookup', baseUrl);
+  return fetch(target, {
+    method: 'POST',
+    redirect: 'error',
+    signal: AbortSignal.timeout(5000),
+    headers: { Authorization: bearerHeader, 'Content-Type': 'application/json', Accept: 'application/json' },
+    body: JSON.stringify(payload),
+  });
+}
+
 export { signCursor, verifyCursor, hashFilterParams };

@@ -2,9 +2,9 @@
 
 **한국어** · [English](README.en.md)
 
-외부 런타임 의존성이 없는 Node.js(`>=22.16.0`) 툴킷이자 3개 호스트(Claude Code · Codex · Antigravity) 공용 플러그인입니다. AI 에이전트가 MES·ERP·티켓팅·텔레메트리 같은 원격 운영 시스템을 **읽기 전용**으로 안전하게 조회할 수 있도록 70바이트 API 키, Tier-1 자격 증명 주입 프록시, PostgreSQL Track A/B 격리 DDL, 저지연 음성 응답기·상주 데몬, 36개 정적 보안 감사기(`C01`–`C36`)를 제공합니다.
+외부 런타임 의존성이 없는 Node.js(`>=22.16.0`) 툴킷이자 3개 호스트(Claude Code · Codex · Antigravity) 공용 플러그인입니다. AI 에이전트가 MES·ERP·티켓팅·텔레메트리 같은 원격 운영 시스템을 **읽기 전용**으로 안전하게 조회할 수 있도록 70바이트 API 키, Tier-1 자격 증명 주입 프록시(DNS 리바인딩 방지 dial pinning), 위변조 방지 감사 체인, RFC 9449 DPoP·ML-DSA 서명, PostgreSQL Track A/B 격리 DDL, 저지연·추측 프리페치 음성 응답기·상주 데몬, 40개 정적 보안 감사기(`C01`–`C40`)를 제공합니다.
 
-[![Verify CI](https://github.com/Technoetic/agent-cli-kit/actions/workflows/verify.yml/badge.svg)](https://github.com/Technoetic/agent-cli-kit/actions/workflows/verify.yml) ![Node.js >= 22.16.0](https://img.shields.io/badge/node-%3E%3D22.16.0-339933) ![Zero runtime dependencies](https://img.shields.io/badge/dependencies-0-0E7490) ![36 static controls](https://img.shields.io/badge/controls-36%20(C01--C36)-1D4ED8) ![MIT License](https://img.shields.io/badge/license-MIT-475569)
+[![Verify CI](https://github.com/Technoetic/agent-cli-kit/actions/workflows/verify.yml/badge.svg)](https://github.com/Technoetic/agent-cli-kit/actions/workflows/verify.yml) ![Node.js >= 22.16.0](https://img.shields.io/badge/node-%3E%3D22.16.0-339933) ![Zero runtime dependencies](https://img.shields.io/badge/dependencies-0-0E7490) ![40 static controls](https://img.shields.io/badge/controls-40%20(C01--C40)-1D4ED8) ![MIT License](https://img.shields.io/badge/license-MIT-475569)
 
 <!-- md-viz:start:example -->
 <picture>
@@ -15,7 +15,7 @@
 
 [빠른 시작](#빠른-시작) · [원하는 작업 찾기](#원하는-작업-찾기) · [오프라인 음성 응답 체험](#오프라인-음성-응답-체험) · [아키텍처와 흐름](#아키텍처와-흐름) · [70바이트 통합 키 형식](#70바이트-통합-키-형식) · [음성 지연과 상주 데몬](#음성-지연과-상주-데몬) · [플러그인 설치](#ai-코딩-에이전트-플러그인-설치) · [저장소 구조](#저장소-구조) · [문서](#문서) · [정직한 적용 범위 한계](#정직한-적용-범위-한계)
 
-**Agent CLI Kit**는 **RFC 10095 (BCP 249)**, **RFC 9700 (BCP 240)**, **RFC 9457**, **IETF `draft-ietf-httpapi-ratelimit-headers-12`**, **NIST SP 800-63B-4**, **OWASP Agentic Top 10 (2026)** 표준을 설치 의존성 없는 Node.js 모듈, 엄격한 JSON CLI, Python 3.12 표준 라이브러리 음성 응답기로 구현합니다.
+**Agent CLI Kit**는 **RFC 10095 (BCP 249)**, **RFC 9700 (BCP 240)**, **RFC 9457**, **RFC 9449 (DPoP)**, **RFC 9421 / FIPS 204 ML-DSA**, **IETF `draft-ietf-httpapi-ratelimit-headers-12`**, **NIST SP 800-63B-4**, **OWASP Agentic Top 10 (2026)** 표준을 설치 의존성 없는 Node.js 모듈, 엄격한 JSON CLI, Python 3.12 표준 라이브러리 음성 응답기로 구현합니다.
 
 ## 빠른 시작
 
@@ -38,7 +38,7 @@ node bin/agent-cli-kit.mjs voice plan --params-file examples/voice/plan.json
 node bin/agent-cli-kit.mjs voice score --params-file examples/voice/score.json
 ```
 
-3. 70바이트 읽기 전용 키를 발급하고 정상/불량 기준 프로젝트를 36개 보안 통제로 정적 감사합니다.
+3. 70바이트 읽기 전용 키를 발급하고 정상/불량 기준 프로젝트를 40개 보안 통제로 정적 감사합니다.
 
 ```sh
 node bin/agent-cli-kit.mjs key mint --vendor agk --env live
@@ -64,15 +64,15 @@ node scripts/bench-voice-daemon.mjs
 
 | 원하는 작업 | 사용할 명령 · 모듈 |
 |---|---|
-| 검증된 단건 수량을 한국어·영어 음성 문장으로 투영하고 턴 예산을 계산 | `voice answer` · `voice plan` · `voice score` · [`docs/voice-answers.md`](docs/voice-answers.md) |
+| 검증된 단건 수량을 한국어·영어 음성 문장으로 투영하고 추측 프리페치·바지인·턴 예산을 관리 | `voice answer` · `voice plan` · `voice score` · `lib/voice-session.mjs` · `python/agent_cli_voice.py` · [`docs/voice-answers.md`](docs/voice-answers.md) |
 | 70바이트 읽기 전용 API 키 발급, 0-I/O CRC32 검증, Gitleaks 규칙 생성 | `key mint\|verify\|gitleaks` · `lib/key.mjs` · [70바이트 통합 키 형식](#70바이트-통합-키-형식) |
-| 에이전트 샌드박스에 원문 키를 숨기고 로컬 프록시에서 Bearer 주입 | `proxy` · `lib/proxy.mjs` · [아키텍처와 흐름](#아키텍처와-흐름) |
-| CLI·API·PostgreSQL·플러그인 코드를 36개 통제(`C01`–`C36`)와 SARIF로 감사 | `audit` · `lib/audit.mjs` · [`docs/controls.md`](docs/controls.md) |
-| 관리형(Track A) 또는 전용(Track B) PostgreSQL 읽기 격리 DDL 생성 | `pg-sql --track a\|b` · `lib/pg.mjs` · [정직한 적용 범위 한계](#정직한-적용-범위-한계) |
-| 서명된 Keyset 페이지 커서, RateLimit 헤더, Unicode/Spotlighting 정화 | `cursor sign\|verify` · `ratelimit build` · `scrub` |
-| 읽기 응답 압축, 개요 집계, 호출 예산, ETag/304 조건부 캐시 적용 | `lib/read-result.mjs` · `lib/compact.mjs` · `lib/overview.mjs` · [`docs/read-result.md`](docs/read-result.md) |
+| 에이전트 샌드박스에 원문 키를 숨기고 로컬 프록시에서 Bearer 주입·인코딩 마스킹·감사 체인 기록 | `proxy` · `audit-log verify` · `lib/proxy.mjs` · `lib/audit-chain.mjs` |
+| CLI·API·PostgreSQL·플러그인 코드를 40개 통제(`C01`–`C40`)와 SARIF로 감사 | `audit` · `lib/audit.mjs` · [`docs/controls.md`](docs/controls.md) |
+| 관리형(Track A) 또는 전용(Track B) PostgreSQL 읽기 격리 DDL 및 DBA 사전 점검 SQL 생성 | `pg-sql --track a\|b` · `lib/pg.mjs` · [정직한 적용 범위 한계](#정직한-적용-범위-한계) |
+| 서명된 Keyset 페이지 커서, RateLimit 헤더, Unicode/Spotlighting 정화, RFC 9449 DPoP·ML-DSA 서명 | `cursor sign\|verify` · `ratelimit build` · `scrub` · `dpop verify` · `lib/dpop.mjs` · `lib/http-message-signature.mjs` |
+| 읽기 응답 압축, 3값 인식 판정, 유계 SSE, 개요 집계, 호출 예산, ETag/304 조건부 캐시 적용 | `lib/read-result.mjs` · `lib/compact.mjs` · `lib/overview.mjs` · [`docs/read-result.md`](docs/read-result.md) |
 | 저지연 음성 빠른 경로(`--voice`, `--prefer-snapshot`)와 상주 루프백 데몬 실행 | `lib/voice.mjs` · `lib/voice-daemon.mjs` · [음성 지연과 상주 데몬](#음성-지연과-상주-데몬) |
-| MCP 도구 정의 고정(러그풀 탐지) 및 읽기 전용 CLI 프로젝트 스캐폴딩 | `mcp-pin sign\|verify\|capabilities` · `scaffold` |
+| MCP 도구·아티팩트 고정(ETUDE), 충돌/오타 탐지(ToolTweak), 인스톨러 포함 스캐폴딩 | `mcp-pin sign\|verify\|capabilities\|collisions` · `scaffold --include-installer` |
 
 ## 오프라인 음성 응답 체험
 

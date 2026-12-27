@@ -1,4 +1,4 @@
--- Clean Track B reference schema passing PostgreSQL audit controls (C05, C08, C16-C19, C27-C32); target PostgreSQL 17.2.
+-- Clean Track B reference schema passing PostgreSQL audit controls (C05, C08, C16-C19, C27-C32, C37); target PostgreSQL 17.4.
 CREATE ROLE agk_ro LOGIN NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS CONNECTION LIMIT 5;
 ALTER ROLE agk_ro SET default_transaction_read_only = on;
 ALTER ROLE agk_ro SET statement_timeout = '3000ms';
@@ -9,7 +9,7 @@ ALTER ROLE agk_ro SET idle_in_transaction_session_timeout = '5000ms';
 ALTER TABLE app.work_orders ENABLE ROW LEVEL SECURITY;
 ALTER TABLE app.work_orders FORCE ROW LEVEL SECURITY;
 CREATE POLICY wo_app_owner_all ON app.work_orders FOR ALL TO app_owner USING (true) WITH CHECK (true);
-CREATE POLICY wo_agent_select ON app.work_orders FOR SELECT TO agk_ro USING (site_code = current_setting('app.site', true));
+CREATE POLICY wo_agent_select ON app.work_orders FOR SELECT TO agk_ro USING (site_code = NULLIF(current_setting('app.site', true), ''));
 
 GRANT SELECT (id, site_code, part_no, status, updated_at_utc) ON app.work_orders TO agk_ro;
 CREATE VIEW agent_api.v1_work_orders WITH (security_invoker = true, security_barrier = true) AS

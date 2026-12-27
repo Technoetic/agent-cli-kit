@@ -116,13 +116,32 @@ All design decisions in `agent-cli-kit` trace back to primary specifications, se
 - **OWASP API Security Top 10 (2023) `API4:2023` — Unrestricted Resource Consumption** (listed above) — extended basis for `C36` (unbounded `fetch()`) and hard `--budget-ms` deadlines.
 - **Anthropic Engineering — Writing effective tools for agents**: https://www.anthropic.com/engineering/writing-tools-for-agents — concise, local-first tool responses and fewer round trips; basis for the compact command index, local preflight validation, and ≤ 512-byte voice briefs.
 
-## Roadmap (researched, not implemented in v0.6.0)
+## References absorbed in v0.10.0
 
-- IETF `draft-das-agent-network-egress-finality-00`: https://datatracker.ietf.org/doc/draft-das-agent-network-egress-finality/ — connection-generation-bound egress decisions; current SSRF guard is a pre-connect DNS check and does not pin the dialed address on the fetch path.
-- *Tracekit Box* (`arXiv:2610.38458`): https://arxiv.org/abs/2610.38458 — micro-VM egress decisions, post-resolution dial pinning, encoded secret masking.
-- *Tracekit* (`arXiv:2609.35659`): https://arxiv.org/abs/2609.35659 — per-run hash chains and offline verification bundles (Track B hash-chain completion).
-- *Agent Flight Recorder* (`arXiv:2609.01931`), *CapSeal* (`arXiv:2604.16762`), *Aegis OS* (`arXiv:2611.08516`), *MCP-Secure* (`doi:10.1109/OJCS.2026.3664314`) — hash-chain roots, capability-sealed credential mediation, socket-level local identity pinning.
-- RFC 9111 / RFC 5861 / RFC 8246 (`stale-while-revalidate` shared caching): https://www.rfc-editor.org/rfc/rfc9111 — v0.5.0 implements opt-in single-file ETag/304 reuse and v0.6.0 a single-file local voice snapshot fallback; shared HTTP caching semantics remain roadmap.
+**Standards, cryptography & advisories**
+- **RFC 9449 (2023-09)** & **RFC 7638 (2015-09)** — *OAuth 2.0 DPoP* & *JSON Web Key (JWK) Thumbprint*: https://www.rfc-editor.org/rfc/rfc9449 · https://www.rfc-editor.org/rfc/rfc7638 — opt-in `ES256`/`EdDSA` proof generation/verification, `ath`/`nonce`/`cnf.jkt` checks, private-JWK rejection, bounded `jti` replay cache (`lib/dpop.mjs`, CLI `dpop verify`).
+- **FIPS 204 (2024-08)** — *Module-Lattice-Based Digital Signature Standard (ML-DSA)*: https://csrc.nist.gov/pubs/fips/204/final — runtime feature detection (`detectSignatureAlgorithms()`) and opt-in `ml-dsa-65`/`ml-dsa-87` algorithm agility in `lib/http-message-signature.mjs` (native on Node 24.7+/OpenSSL 3.5+, fail-closed `UNSUPPORTED_ALGORITHM` on Node 22).
+- **RFC 6962 (2013-06)** — *Certificate Transparency* (`0x00` leaf / `0x01` node domain-separated Merkle hashing): https://www.rfc-editor.org/rfc/rfc6962 — basis for `buildMerkleTree()` / `verifyMerkleProof()` and Ed25519 epoch receipts in `lib/audit-chain.mjs`.
+- **RFC 10024** / **PostgreSQL 18 `ssl_groups`** — hybrid post-quantum TLS inspection via `PG_TLS_PQC_AUDIT_SQL` (`lib/pg.mjs`).
+- **CVE-2025-1094** (PostgreSQL invalid-UTF-8 quoting SQLi, fixed 17.3/16.7/15.11/14.16/13.19) & **CVE-2026-107350** (PgBouncer SCRAM auth bypass, fixed 1.26.2) — upgraded `C27` version floor.
+- **CVE-2024-4317** (PostgreSQL extended statistics / materialized views) & **`pgrls`** / **`supabase/splinter`** (`materialized_view_in_api`) — basis for `C37` (`NULLIF(current_setting(..., true), '')` & materialized view grants), `PG_STATS_EXT_AUDIT_SQL`, and `RLS_POLICY_AUDIT_SQL`.
+- **CVE-2026-42856** (wildcard local bind) & **CVE-2026-34742** (local MCP/agent HTTP DNS rebinding) — basis for `C38`.
+- **CVE-2026-115791** (Python working-directory stdlib shadowing without `-I`) — basis for `C39`.
+- **Zylos Research §4.3** (listed above) — wrong-location placeholder sentinel denial (`403 PLACEHOLDER_LOCATION_DENIED`) in `lib/proxy.mjs`.
+
+**Research papers & API contracts**
+- *Tracekit Box* (`arXiv:2610.38458`): https://arxiv.org/abs/2610.38458 — single-resolution IP dial pinning under `ssrfGuard` and opt-in encoded secret scrubbing (`encodeSecretVariants`, `redactEncodedSecrets`).
+- *Agent Flight Recorder* (`arXiv:2609.01931`) & *Tracekit* (`arXiv:2609.35659`): https://arxiv.org/abs/2609.01931 · https://arxiv.org/abs/2609.35659 — tamper-evident hash-chained JSONL audit logs, Merkle inclusion proofs, and offline CLI verification (`audit-log verify`, `proxy --audit-chain`).
+- *ETUDE / Tool Update Gap* (`arXiv:2611.01976`): https://arxiv.org/abs/2611.01976 — implementation artifact SHA-256 lifecycle pinning (`pinToolArtifacts`, `verifyToolArtifacts`, `mcp-pin sign|verify --artifacts`).
+- *ToolTweak* (`arXiv:2510.02554`): https://arxiv.org/abs/2510.02554 — cross-tool normalized-name collision, Levenshtein typosquatting, and description Jaccard mimicry checks (`detectToolCollisions`, `mcp-pin collisions`).
+- *Speculative Tool Calls* (`arXiv:2601.15690`): https://arxiv.org/abs/2601.15690 — lossless read-only speculative prefetch (`session.speculate` + `turn.commitOrQuery`/`commit_or_query`) and barge-in spoken-prefix accounting (`recordBargeIn`/`record_barge_in`) across Node.js and Python 3.12.
+- **BioQ** (https://bioq.bio/docs) & **AstroQ** (https://astroq.ai3discovery.com/docs) public API patterns — 3-value `epistemic_verdict`, `warnings[]` + `/ready` gate classification, cache/corpus honesty (`extractCacheHonesty`), `/catalog` discovery (`normalizeCatalogSnapshot`), `/chat` replay equivalence (`buildReplaySnippets`), bounded SSE (`readBoundedSse`), `X-RateLimit-Kind`, `C40` query-payload privacy, and hardened `install-cli.sh` + atomic non-secret config store (`scaffold --include-installer`).
+
+## Roadmap (researched, not implemented in v0.10.0)
+
+- IETF `draft-das-agent-network-egress-finality-00`: https://datatracker.ietf.org/doc/draft-das-agent-network-egress-finality/ — multi-hop connection-generation-bound egress finality across external gateways.
+- *CapSeal* (`arXiv:2604.16762`), *Aegis OS* (`arXiv:2611.08516`), *MCP-Secure* (`doi:10.1109/OJCS.2026.3664314`) — OS/kernel-level capability sealing and socket-level local identity pinning.
+- RFC 9111 / RFC 5861 / RFC 8246 (`stale-while-revalidate` shared HTTP caching): https://www.rfc-editor.org/rfc/rfc9111 — single-file ETag/304 reuse and single-file local voice snapshots are implemented; shared multi-client HTTP caching remains roadmap.
 - openmoat session taint (data labels, lethal-trifecta, encoded egress): https://openmoat.dev/docs/session-taint/ — outside a single-origin pinned proxy.
-- *MCP-SandboxScan* (`arXiv:2601.01241`), *Verifiable Manifest Signing* (`arXiv:2601.23132`), OWASP 3rd-party MCP server security guide 1.0: https://genai.owasp.org/resource/cheatsheet-a-practical-guide-for-securely-using-third-party-mcp-servers-1-0/ — dynamic MCP fuzzing (Docker/eBPF), manifest signatures, MCP gateway/registry.
+- *MCP-SandboxScan* (`arXiv:2601.01241`), *Verifiable Manifest Signing* (`arXiv:2601.23132`), OWASP 3rd-party MCP server security guide 1.0: https://genai.owasp.org/resource/cheatsheet-a-practical-guide-for-securely-using-third-party-mcp-servers-1-0/ — dynamic MCP fuzzing (Docker/eBPF), remote manifest signing, MCP gateway/registry.
 - OSS to evaluate later: `dyokto/laissez` (SPIFFE workload identity), `snyk/agent-scan`, `opengrep/opengrep`, `eclipse-biscuit/biscuit`, `animir/node-rate-limiter-flexible`, `connor4312/cockatiel`, `open-telemetry/semantic-conventions` — all heavy or external-infrastructure approaches, intentionally left out of the zero-dependency offline runtime.

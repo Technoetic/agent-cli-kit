@@ -1,6 +1,6 @@
-# Security & Design Controls (`C01`–`C35`)
+# Security & Design Controls (`C01`–`C40`)
 
-`agent-cli-kit audit --project <dir>` statically inspects JavaScript, TypeScript, SQL, JSON, TOML, and YAML files against the 36 controls below. Each finding reports `control_id`, `category`, `severity`, `file`, `line`, a redacted `snippet`, and `detail`.
+`agent-cli-kit audit --project <dir>` statically inspects JavaScript, TypeScript, SQL, JSON, TOML, and YAML files against the 40 controls below. Each finding reports `control_id`, `category`, `severity`, `file`, `line`, a redacted `snippet`, and `detail`.
 
 ## CLI Surface (`C01`–`C04`)
 
@@ -67,7 +67,7 @@
 
 | ID | Severity | Control | Standard / Reference |
 |---|---|---|---|
-| `C27` | `high` | Declared PostgreSQL version (`postgres:16.4`, `PG_VERSION=`, `server_version=`) must not predate the CVE-2024-10976/10978 fix for its series (17.1, 16.5, 15.9, 14.14, 13.17, 12.21); end-of-life series are flagged. Major-only pins are unmeasured, not flagged | PostgreSQL security release 2024-11-14 |
+| `C27` | `high` | Declared PostgreSQL version (`postgres:17.2`, `PG_VERSION=`, `server_version=`) must not predate the CVE-2024-10976/10978 + CVE-2025-1094 security floor (17.3, 16.7, 15.11, 14.16, 13.19; `<13` EOL flagged), and declared PgBouncer versions (`pgbouncer:1.25.0`, `pgbouncer_version=`) must be `>= 1.26.2` (CVE-2026-107350 SCRAM auth bypass). Major-only pins are unmeasured, not flagged | PostgreSQL 2024-11-14 & 2025-02-13 advisories; PgBouncer CVE-2026-107350 |
 | `C28` | `high` | No session-level `SET <param>` or `set_config(..., false)` on pooled paths: PgBouncer transaction pooling leaks session state to the next tenant. Use `SET LOCAL` / `set_config(..., true)`. `ALTER ROLE/DATABASE ... SET` is role configuration, not a finding | PgBouncer transaction pooling |
 | `C29` | `medium` | Agent roles and pools bound `lock_timeout` and `idle_in_transaction_session_timeout` in addition to C19 | PostgreSQL timeouts |
 | `C30` | `critical` | Agent roles are `NOBYPASSRLS`; every `ENABLE ROW LEVEL SECURITY` table also has `FORCE ROW LEVEL SECURITY` so the owner is inside the policy | PostgreSQL Row Security Policies |
@@ -88,7 +88,16 @@
 | `C35` | `medium` | Cursor auto-pagination loops must be bounded: a file that follows `next_cursor`/`nextCursor`/`nextPage`/`next_page`/`has_more`/`hasMore`/`nextToken`/`next_token` must not contain an unbounded loop (`while (true|1|hasMore|...|next_cursor)` or `for (;;)`) without a page/call budget token (`maxPages`, `max_pages`, `maxCalls`, `max_calls`, `callBudget`, `pageBudget`, `maxIterations`, ...). `C03` covers only the `--all` flag literal and SQL `OFFSET` | OWASP API4:2023; read-result v3 `--telemetry`/call budget |
 | `C36` | `medium` | Outbound `fetch()` calls must carry a timeout bound: a code file containing `fetch(` with no `AbortSignal`, `AbortController`, or `signal:` bound is flagged. Without one, a hung upstream can stall a real-time caller past any latency budget. Pass `signal: AbortSignal.timeout(ms)` (or an AbortController timeout) | OWASP API4:2023; voice-agent `--budget-ms` hard deadline |
 
-`C34`/`C35`/`C36` are lexical candidate-scope checks: `examples/good-service` measures all three clean via `clampPageSize()`, a `maxPages`-bounded loop, and `AbortSignal.timeout`, while `examples/bad-service` triggers all three. A budget token anywhere in the same file clears `C35`, and any `AbortSignal`/`AbortController`/`signal:` token anywhere in the same file clears `C36`; these are heuristics, not proof of a runtime bound.
+## RLS Hygiene, Local Server Hardening, Python Isolation & Query Payload Privacy (`C37`–`C40`)
+
+| ID | Severity | Control | Standard / Reference |
+|---|---|---|---|
+| `C37` | `high` | In SQL RLS policies, wrap `current_setting(..., true)` in `NULLIF(current_setting(..., true), '')` so an empty GUC fails closed instead of matching an empty string; never issue direct `GRANT SELECT` on a `MATERIALIZED VIEW` (materialized views bypass PostgreSQL Row Level Security) | `pgrls`, `supabase/splinter` (`materialized_view_in_api`), CVE-2024-4317 |
+| `C38` | `critical` | Local MCP, agent, or proxy HTTP servers must not bind wildcard `0.0.0.0` or `::` (`.listen(..., '0.0.0.0'|'::')`), and `createServer(...)` handlers in MCP/agent/proxy modules must validate `Host` and reject unexpected `Origin` headers to block browser DNS-rebinding attacks | CVE-2026-42856, CVE-2026-34742 |
+| `C39` | `medium` | Python invocations in `mcp.json` stdio servers and JS/TS `spawn`/`execFile` calls must pass isolated mode `-I` (e.g. `python3 -I -B`) so working-directory files cannot shadow Python standard-library modules | CVE-2026-115791 |
+| `C40` | `high` | Do not transmit sensitive non-credential lookup payloads (`sequence`, `protein_seq`, `dna_seq`, `smiles`, `ssn`, `patient_id`, `email`, `phone`) in URL query strings where they land in HTTP proxy/gateway access logs; pass them in a bounded POST JSON body or opaque handle | BioQ POST-body privacy contract, RFC 9700 / OWASP API3 |
+
+`C34`–`C40` are lexical candidate-scope checks: `examples/good-service` measures all 40 controls with 0 observed findings, while `examples/bad-service` triggers all 40/40 controls. A budget token anywhere in the same file clears `C35`, and any `AbortSignal`/`AbortController`/`signal:` token anywhere in the same file clears `C36`; these are heuristics, not proof of a runtime bound.
 
 SARIF output (`audit --format sarif`) renders the same findings as SARIF 2.1.0
 with sha256 `partialFingerprints` (rule + relative file + detail + occurrence,
@@ -100,4 +109,4 @@ unchanged.
 
 ## Scope Limits
 
-Static analysis cannot verify live database role grants, PgBouncer startup-parameter allowlists, `EXPLAIN ANALYZE` index plans, or cloud ingress `Authorization: Bearer` header pass-through. A zero-finding result is not compliance. Audit v2 records `control_evidence` for all 36 controls (observed_violation, no_observed_violation for examined candidate scope, or unmeasured), `incomplete`, `incomplete_reasons` and `runtime_verification: not_run`. `C32` does not connect to PostgreSQL (run `SEARCH_PATH_AUDIT_SQL` from `lib/pg.mjs` as a DBA), and `C33` inspects only the committed `mcp.json`, not what a package runner downloads at execution time. `C34`/`C35`/`C36` are lexical heuristics over JavaScript/TypeScript source text and cannot measure actual call volume, server-side page caps, or real timeouts. `--fail-on-finding` exits 65; `--fail-on-incomplete` exits 75 for incomplete scope (findings take priority when both flags are set). Runtime fixture tests are independent, not part of a static result.
+Static analysis cannot verify live database role grants, PgBouncer startup-parameter allowlists, `EXPLAIN ANALYZE` index plans, or cloud ingress `Authorization: Bearer` header pass-through. A zero-finding result is not compliance. Audit v2 records `control_evidence` for all 40 controls (`observed_violation`, `no_observed_violation` for examined candidate scope, or `unmeasured`), `incomplete`, `incomplete_reasons`, and `runtime_verification: not_run`. `C32`/`C37` do not connect to PostgreSQL (run `SEARCH_PATH_AUDIT_SQL`, `PG_STATS_EXT_AUDIT_SQL`, `PG_TLS_PQC_AUDIT_SQL`, and `RLS_POLICY_AUDIT_SQL` from `lib/pg.mjs` as a DBA), and `C33`/`C39` inspect only committed manifests/code, not runtime downloads or environment variables. `C34`–`C36`, `C38`, and `C40` are lexical heuristics over JavaScript/TypeScript source text and cannot measure actual call volume, server-side page caps, live socket bindings, or runtime payloads. `--fail-on-finding` exits 65; `--fail-on-incomplete` exits 75 for incomplete scope (findings take priority when both flags are set). Runtime fixture tests are independent, not part of a static result.
