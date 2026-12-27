@@ -1,6 +1,6 @@
 {
   "name": "agent-cli-kit-local",
-  "description": "Zero-dependency toolkit and plugin for AI agent read-only remote-query CLIs, 70-byte API keys, Tier-1 credential proxies, PostgreSQL Track A/B isolation, and 36-control auditing.",
+  "description": "Zero-dependency toolkit and plugin for AI agent read-only remote-query CLIs, 70-byte API keys, Tier-1 credential proxies, tamper-evident audit chains, PostgreSQL Track A/B isolation, and 40-control auditing.",
   "owner": {
     "name": "Technoetic"
   },
@@ -8,8 +8,8 @@
     {
       "name": "agent-cli-kit",
       "source": "./",
-      "description": "Design and audit read-only agent CLIs with 70-byte keys, a Tier-1 proxy, MCP tool pinning, PostgreSQL isolation and 36 controls. Verify spoken quantities, track deadlines and score caller-side latency in Node.js or Python.",
-      "version": "0.10.0"
+      "description": "Design and audit read-only agent CLIs with 70-byte keys, a Tier-1 proxy, tamper-evident audit chains, MCP tool/artifact pinning, DPoP, PostgreSQL isolation and 40 controls. Verify spoken quantities, speculative prefetch, track deadlines and score caller-side latency in Node.js or Python.",
+      "version": "0.11.0"
     }
   ]
 }

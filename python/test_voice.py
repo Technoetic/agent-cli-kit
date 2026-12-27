@@ -10,7 +10,15 @@ from unittest.mock import patch
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 sys.path.insert(0, str(HERE))
-from agent_cli_voice import VoiceSession, parse_voice_json, plan_voice_turn, project_voice_answer, score_voice_turns
+from agent_cli_voice import (
+    BARGE_IN,
+    VoiceSession,
+    answer_spec_key,
+    parse_voice_json,
+    plan_voice_turn,
+    project_voice_answer,
+    score_voice_turns,
+)
 from voice_reader import CallBudget, QuantityReader
 
 
@@ -115,6 +123,43 @@ class Contract(unittest.TestCase):
             return SAMPLE
         self.assertEqual(session.begin(380).query(SPEC, late)["status"], "deadline_exceeded")
 
+    def test_speculative_and_barge_in(self):
+        now = [0.0]
+        session = VoiceSession(clock=lambda: now[0])
+        spec_calls, fallback_calls = [0], [0]
+        def spec_fetch(ms, active):
+            spec_calls[0] += 1
+            return SAMPLE
+        session.speculate(SPEC, spec_fetch, max_age_ms=2000)
+        now[0] = 0.1
+        turn = session.begin(200)
+        def fallback(ms, current):
+            fallback_calls[0] += 1
+            return SAMPLE
+        ans = turn.commit_or_query(SPEC, fallback)
+        self.assertTrue(ans["speakable"])
+        self.assertEqual(ans["text"], "이십 개입니다.")
+        self.assertEqual((spec_calls[0], fallback_calls[0]), (1, 0))
+        self.assertTrue(turn.can_synthesize(ans))
+        self.assertEqual(session.stats()["speculativeHits"], 1)
+
+        barge = turn.record_barge_in(4, interrupted_at_ms=320)
+        self.assertEqual(barge["contract"], BARGE_IN)
+        self.assertEqual(barge["spokenPrefix"], "이십 개")
+        self.assertTrue(barge["truncated"])
+        self.assertFalse(turn.can_synthesize(ans))
+        self.assertEqual(session.stats()["bargeIns"], 1)
+
+        # Mismatched finalized spec falls back to normal query and increments miss
+        other_spec = dict(SPEC, id="PART-999")
+        other_row = dict(SAMPLE, rows=[dict(ROW, item="PART-999", available="5")])
+        session.speculate(SPEC, lambda ms, active: SAMPLE)
+        turn2 = session.begin(100)
+        ans2 = turn2.commit_or_query(other_spec, lambda ms, current: (fallback_calls.__setitem__(0, fallback_calls[0] + 1) or other_row))
+        self.assertEqual(ans2["value"], "5")
+        self.assertEqual(fallback_calls[0], 1)
+        self.assertEqual(session.stats()["speculativeMisses"], 1)
+
     def test_isolated_cli(self):
         cmd = [sys.executable, "-I", "-B", str(HERE / "agent_cli_voice.py")]
         for name in ("answer", "plan", "score"):
@@ -142,19 +187,32 @@ class Contract(unittest.TestCase):
         pairs = [[r, dict(SPEC, locale=lang)] for lang in ("ko", "en") for r in rows]
         pairs += [[payload(unit=label), dict(SPEC, unit=label)] for label in ("EA", "kg", "g", "m", "mm", "L", "BOX", "SET")]
         turn = fixture("score")["turns"][0]
-        scores = [fixture("score"), dict(turns=[turn] * 19 + [None]), dict(turns=[turn, dict(turn, previousSpeech=True)])]
+        scores = [
+            fixture("score"),
+            dict(turns=[turn] * 19 + [None]),
+            dict(turns=[turn, dict(turn, previousSpeech=True)]),
+            dict(turns=[
+                dict(turn, speculative="hit", bargeIn=False),
+                dict(turn, speculative="hit", bargeIn=True),
+                dict(turn, speculative="miss", bargeIn=False),
+                dict(turn, speculative="none", bargeIn=False),
+            ]),
+        ]
         plans = [dict(elapsedMs=n) for n in (0, 260, 380, 539, 540, 1000)]
+        specs = [SPEC, dict(SPEC, locale="en"), dict(SPEC, unit="kg")]
         src = """
 import {readFileSync} from 'node:fs';
-import {projectVoiceAnswer,planVoiceTurn,scoreVoiceTurns} from './lib/voice-answer.mjs';
-const [pairs,plans,scores]=JSON.parse(readFileSync(0,'utf8'));
-console.log(JSON.stringify([pairs.map(a=>projectVoiceAnswer(...a)),plans.map(planVoiceTurn),scores.map(scoreVoiceTurns)]));
+import {answerSpecKey,projectVoiceAnswer,planVoiceTurn,scoreVoiceTurns} from './lib/voice-answer.mjs';
+const [pairs,plans,scores,specs]=JSON.parse(readFileSync(0,'utf8'));
+console.log(JSON.stringify([pairs.map(a=>projectVoiceAnswer(...a)),plans.map(planVoiceTurn),scores.map(scoreVoiceTurns),specs.map(answerSpecKey)]));
 """
         result = subprocess.run(["node", "--input-type=module", "-e", src], cwd=ROOT, capture_output=True, check=True,
-                                input=json.dumps([pairs, plans, scores]).encode())
+                                input=json.dumps([pairs, plans, scores, specs]).encode())
         self.assertEqual(json.loads(result.stdout),
                          [[project_voice_answer(*pair) for pair in pairs],
-                          list(map(plan_voice_turn, plans)), list(map(score_voice_turns, scores))])
+                          list(map(plan_voice_turn, plans)),
+                          list(map(score_voice_turns, scores)),
+                          list(map(answer_spec_key, specs))])
 
 
 class Response:

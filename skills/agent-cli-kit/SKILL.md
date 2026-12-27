@@ -35,15 +35,15 @@ Read `docs/voice-answers.md` for the contract. Use the three offline fixtures be
    ```bash
    node bin/agent-cli-kit.mjs schema
    ```
-2. **Audit an existing CLI/API/SQL repo against all 36 controls (`C01`–`C36`):**
+2. **Audit an existing CLI/API/SQL repo against all 40 controls (`C01`–`C40`):**
    ```bash
    node bin/agent-cli-kit.mjs audit --project <target-dir> --fail-on-finding
    ```
 3. **Scaffold a bounded starter project (verify scoped controls; unmeasured is not pass):**
    ```bash
-   node bin/agent-cli-kit.mjs scaffold --out <dir> --vendor agk --host api.example.com --resources work-orders,inventory --plugin-manifests
+   node bin/agent-cli-kit.mjs scaffold --out <dir> --vendor agk --host api.example.com --resources work-orders,inventory --plugin-manifests --include-installer
    ```
-4. **Generate PostgreSQL DDL (`a` = managed PG `PGC_USERSET`, `b` = dedicated PG full DDL):**
+4. **Generate PostgreSQL DDL (`a` = managed PG `PGC_USERSET`, `b` = dedicated PG full DDL + DBA preflight SQL):**
    ```bash
    node bin/agent-cli-kit.mjs pg-sql --track a --schema app --table work_orders --view v1_work_orders
    node bin/agent-cli-kit.mjs pg-sql --track b --schema app --table work_orders --view v1_work_orders --app-role app_owner --agent-role agent_ro
@@ -62,7 +62,13 @@ Read `docs/voice-answers.md` for the contract. Use the three offline fixtures be
 
 ## Honest Scope Limits
 
-- Static audit (`C01`–`C36`) checks source text only (including `C32` `SECURITY DEFINER` `search_path`/`pg_temp`, `C33` mutable MCP package runners, `C34` fixed page size < 25, `C35` unbounded cursor loops without a page/call budget, and `C36` `fetch()` without an `AbortSignal` timeout bound) and prints `scanned_files`, `skipped_files`, per-control evidence and incomplete reasons. Use `--fail-on-incomplete` when the task requires measured scope. Always complement static checks with live PostgreSQL role tests, Ingress `Authorization` header pass-through checks, and `EXPLAIN ANALYZE` index verification.
+- Static audit (`C01`–`C40`) checks source text only (including upgraded `C27` PG CVE-2025-1094 + PgBouncer 1.26.2, `C32`–`C36`, and new `C37` RLS `NULLIF`/materialized view grants, `C38` wildcard/DNS-rebinding local servers, `C39` Python `-I` isolation, and `C40` sensitive query-string payloads) and prints `scanned_files`, `skipped_files`, per-control evidence, and incomplete reasons. Use `--fail-on-incomplete` when the task requires measured scope. Always complement static checks with live PostgreSQL role tests, Ingress `Authorization` header pass-through checks, and `EXPLAIN ANALYZE` index verification.
+
+## v0.11.0 Opt-In Extensions (Security Hardening, Epistemic Contracts, DPoP/ML-DSA, Speculative Voice)
+
+- **Proxy & audit chains (`lib/proxy.mjs`, `lib/audit-chain.mjs`, `lib/scrubber.mjs`):** `ssrfGuard: true` pins the dialed IP on a single DNS resolution (closing DNS-rebinding TOCTOU); opt-in `redactEncodedSecrets` / `--redact-encoded-secrets` masks Base64/Base64URL/hex/URL-encoded secret variants; `clientToken` sent outside `Authorization` is rejected with `403 PLACEHOLDER_LOCATION_DENIED`; `proxy --audit-chain` and `audit-log verify --file <jsonl> [--receipt <json>] [--public-key <pem>]` verify hash chains, RFC 6962 Merkle proofs, and Ed25519 receipts.
+- **BioQ / AstroQ contracts & MCP supply chain (`lib/read-result.mjs`, `lib/ratelimit.mjs`, `lib/mcp-pin.mjs`, `lib/scaffold.mjs`):** 3-value `epistemic_verdict`, `classifyServiceGate` `warnings[]` + `/ready`, `extractCacheHonesty`, `normalizeCatalogSnapshot`, `buildReplaySnippets`, bounded SSE `readBoundedSse`, `X-RateLimit-Kind`, 304 cache `generation_warning`, ETUDE `mcp-pin sign|verify --artifacts <dir>`, ToolTweak `mcp-pin collisions`, and `scaffold --include-installer`.
+- **DPoP, ML-DSA agility & speculative voice (`lib/dpop.mjs`, `lib/http-message-signature.mjs`, `lib/voice-session.mjs`, `python/agent_cli_voice.py`):** Offline RFC 9449 DPoP (`ES256`/`EdDSA`, CLI `dpop verify`), runtime-detected `ml-dsa-65`/`ml-dsa-87` (`detectSignatureAlgorithms`, reported by `doctor`), lossless read-only `session.speculate()` + `turn.commitOrQuery()`/`commit_or_query()`, `turn.recordBargeIn()`/`record_barge_in()`, and additive integer-only `speculative.hitRateBps`/`bargeInCount` scoring with Node/Python parity.
 
 ## v0.8.0 Opt-In Extensions (Resident Loopback Voice Daemon + Turn Budget)
 

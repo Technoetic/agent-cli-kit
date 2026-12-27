@@ -18,15 +18,31 @@ import {
   shannonEntropy,
 } from '../lib/key.mjs';
 import { hashFilterParams, signCursor, verifyCursor } from '../lib/cursor.mjs';
-import { redactSecrets, scrubUntrustedText, spotlightUntrustedData } from '../lib/scrubber.mjs';
+import { encodeSecretVariants, redactSecrets, scrubUntrustedText, spotlightUntrustedData } from '../lib/scrubber.mjs';
 import { buildRateLimitHeaders, parseRateLimitHeader } from '../lib/ratelimit.mjs';
-import { SEARCH_PATH_AUDIT_SQL, buildTrackAPoolOptions, generateTrackASql, generateTrackBSql } from '../lib/pg.mjs';
+import {
+  PG_STATS_EXT_AUDIT_SQL,
+  PG_TLS_PQC_AUDIT_SQL,
+  RLS_POLICY_AUDIT_SQL,
+  SEARCH_PATH_AUDIT_SQL,
+  buildTrackAPoolOptions,
+  generateTrackASql,
+  generateTrackBSql,
+} from '../lib/pg.mjs';
 import { assertNoForbiddenCliFlags } from '../lib/transport.mjs';
 import { createCredentialInjectingProxy } from '../lib/proxy.mjs';
 import { AUDIT_CONTROLS, auditProject } from '../lib/audit.mjs';
+import { createAuditChain, verifyAuditChain } from '../lib/audit-chain.mjs';
+import { verifyDpopProof } from '../lib/dpop.mjs';
+import { detectSignatureAlgorithms } from '../lib/http-message-signature.mjs';
 import { scaffoldAgentCliProject } from '../lib/scaffold.mjs';
 import { buildSarifReport } from '../lib/sarif.mjs';
-import { classifyToolCapabilities, signToolSnapshot, verifyToolSnapshot } from '../lib/mcp-pin.mjs';
+import {
+  classifyToolCapabilities,
+  detectToolCollisions,
+  signToolSnapshot,
+  verifyToolSnapshot,
+} from '../lib/mcp-pin.mjs';
 import { buildCommandIndex } from '../lib/voice.mjs';
 import { parseVoiceJson, planVoiceTurn, projectVoiceAnswer, scoreVoiceTurns, VOICE_INPUT_BYTES } from '../lib/voice-answer.mjs';
 
@@ -55,7 +71,7 @@ const COMMAND_SCHEMAS = Object.freeze({
     flags: ['--compact'],
   },
   doctor: {
-    description: 'Verify Node.js runtime, UTF-8 non-TTY compatibility, and zero-dependency integrity.',
+    description: 'Verify Node.js runtime, UTF-8 non-TTY compatibility, signature algorithm availability, and zero-dependency integrity.',
     usage: 'agent-cli-kit doctor',
     flags: [],
   },
@@ -95,39 +111,54 @@ const COMMAND_SCHEMAS = Object.freeze({
     flags: ['--quota', '--remaining', '--window', '--reset', '--cost', '--name', '--partition'],
   },
   'pg-sql': {
-    description: 'Generate Track A (managed PG PGC_USERSET) or Track B (dedicated PG full defense) PostgreSQL DDL.',
+    description: 'Generate Track A (managed PG PGC_USERSET) or Track B (dedicated PG full defense) PostgreSQL DDL with DBA preflight audit queries.',
     usage: 'agent-cli-kit pg-sql --track <a|b> [--schema app] [--table work_orders] [--view v1_work_orders] [--columns c1,c2] [--app-role app_owner] [--agent-role agent_ro] [--tenant-column site_code] [--db-name app_db]',
     flags: ['--track', '--schema', '--table', '--view', '--columns', '--app-role', '--agent-role', '--tenant-column', '--db-name'],
   },
   audit: {
-    description: 'Run static 36-control security audit (C01-C36) against an agent CLI/API/SQL/plugin codebase. --format sarif emits SARIF 2.1.0 with optional baseline/suppressions.',
+    description: 'Run static 40-control security audit (C01-C40) against an agent CLI/API/SQL/plugin codebase. --format sarif emits SARIF 2.1.0 with optional baseline/suppressions.',
     usage: 'agent-cli-kit audit --project <dir> [--format json|sarif] [--baseline <sarif-file>] [--suppressions <json-file>] [--fail-on-finding] [--fail-on-incomplete]',
     flags: ['--project', '--format', '--baseline', '--suppressions', '--fail-on-finding', '--fail-on-incomplete'],
   },
+  'audit-log verify': {
+    description: 'Offline: verify a tamper-evident hash-chained JSONL audit log and optional Ed25519 Merkle receipt (exit 65 on tamper or mismatch).',
+    usage: 'agent-cli-kit audit-log verify --file <audit.jsonl> [--receipt <receipt.json>] [--public-key <pub.pem>]',
+    flags: ['--file', '--receipt', '--public-key'],
+  },
   'mcp-pin sign': {
-    description: 'Offline: pin MCP tools/list snapshot fingerprints (JCS + SHA-256) for rug-pull detection.',
-    usage: 'agent-cli-kit mcp-pin sign --tools <tools.json> [--server <name>]',
-    flags: ['--tools', '--server'],
+    description: 'Offline: pin MCP tools/list snapshot fingerprints (JCS + SHA-256) and optional local tool artifact hashes for rug-pull and supply-chain detection.',
+    usage: 'agent-cli-kit mcp-pin sign --tools <tools.json> [--server <name>] [--artifacts <dir>]',
+    flags: ['--tools', '--server', '--artifacts'],
   },
   'mcp-pin verify': {
-    description: 'Offline: verify a live tools/list snapshot against a pin file (TOOL_UNPINNED / TOOL_CHANGED / TOOL_REMOVED; exit 65 on drift).',
-    usage: 'agent-cli-kit mcp-pin verify --pin <pin.json> (--tools <tools.json> | --params-stdin)',
-    flags: ['--pin', '--tools', '--params-stdin'],
+    description: 'Offline: verify a live tools/list snapshot (and optional pinned artifacts) against a pin file (exit 65 on drift).',
+    usage: 'agent-cli-kit mcp-pin verify --pin <pin.json> (--tools <tools.json> | --params-stdin) [--artifacts <dir>]',
+    flags: ['--pin', '--tools', '--params-stdin', '--artifacts'],
   },
   'mcp-pin capabilities': {
     description: 'Offline: classify tool capabilities into a closed enum and flag tools outside --allow-capability (exit 65 on over-privileged tools).',
     usage: 'agent-cli-kit mcp-pin capabilities --tools <tools.json> [--allow-capability fs_read,network]',
     flags: ['--tools', '--allow-capability'],
   },
+  'mcp-pin collisions': {
+    description: 'Offline: detect cross-tool name collisions, typosquatting (Levenshtein), and description mimicry (Jaccard) across an MCP tools snapshot (exit 65 on findings).',
+    usage: 'agent-cli-kit mcp-pin collisions (--tools <tools.json> | --params-stdin) [--edit-distance <n>] [--jaccard <0..1>]',
+    flags: ['--tools', '--params-stdin', '--edit-distance', '--jaccard'],
+  },
+  'dpop verify': {
+    description: 'Offline: verify an RFC 9449 DPoP proof JWT (ES256/EdDSA) against method, URL, and optional thumbprint, access token hash, or nonce via --params-file or --params-stdin.',
+    usage: 'agent-cli-kit dpop verify (--params-file <path> | --params-stdin)',
+    flags: ['--params-file', '--params-stdin'],
+  },
   scaffold: {
-    description: 'Generate a bounded starter read-only agent CLI + API + PostgreSQL Track A/B DDL + .gitleaks.toml project.',
-    usage: 'agent-cli-kit scaffold --out <dir> [--vendor agk] [--host api.example.com] [--resources work-orders,inventory] [--plugin-manifests] [--overwrite]',
-    flags: ['--out', '--vendor', '--host', '--resources', '--plugin-manifests', '--overwrite'],
+    description: 'Generate a bounded starter read-only agent CLI + API + PostgreSQL Track A/B DDL + .gitleaks.toml project (opt-in --plugin-manifests, --include-installer).',
+    usage: 'agent-cli-kit scaffold --out <dir> [--vendor agk] [--host api.example.com] [--resources work-orders,inventory] [--plugin-manifests] [--include-installer] [--overwrite]',
+    flags: ['--out', '--vendor', '--host', '--resources', '--plugin-manifests', '--include-installer', '--overwrite'],
   },
   proxy: {
-    description: 'Run a Tier-1 local credential-injecting HTTP proxy (reads token from AGENT_CLI_KIT_PROXY_TOKEN env; refuses CLI token flags). Opt-in: --audit-log, --ssrf-guard, --scrub-untrusted-responses, --correlation-ids, --user-agent <value>; client sentinel via AGENT_CLI_KIT_PROXY_CLIENT_TOKEN.',
-    usage: 'agent-cli-kit proxy --target <https-url> --allow-prefix </v1/agent/ro/> [--listen 127.0.0.1:8787] [--allow-insecure-localhost] [--audit-log <path>] [--ssrf-guard] [--scrub-untrusted-responses] [--correlation-ids] [--user-agent <value>]',
-    flags: ['--target', '--allow-prefix', '--listen', '--allow-insecure-localhost', '--audit-log', '--ssrf-guard', '--scrub-untrusted-responses', '--correlation-ids', '--user-agent'],
+    description: 'Run a Tier-1 local credential-injecting HTTP proxy (reads token from AGENT_CLI_KIT_PROXY_TOKEN env; refuses CLI token flags). Opt-in: --audit-log, --audit-chain, --ssrf-guard, --scrub-untrusted-responses, --redact-encoded-secrets, --correlation-ids, --user-agent <value>; client sentinel via AGENT_CLI_KIT_PROXY_CLIENT_TOKEN.',
+    usage: 'agent-cli-kit proxy --target <https-url> --allow-prefix </v1/agent/ro/> [--listen 127.0.0.1:8787] [--allow-insecure-localhost] [--audit-log <path>] [--audit-chain] [--ssrf-guard] [--scrub-untrusted-responses] [--redact-encoded-secrets] [--correlation-ids] [--user-agent <value>]',
+    flags: ['--target', '--allow-prefix', '--listen', '--allow-insecure-localhost', '--audit-log', '--audit-chain', '--ssrf-guard', '--scrub-untrusted-responses', '--redact-encoded-secrets', '--correlation-ids', '--user-agent'],
   },
 });
 
@@ -363,6 +394,7 @@ export async function run(argv, io = {}) {
       stdout_is_tty: Boolean(process.stdout.isTTY),
       controls_count: AUDIT_CONTROLS.length,
       zero_external_runtime_deps: true,
+      signature_algorithms: detectSignatureAlgorithms(),
       track_a_pg_options_preview: buildTrackAPoolOptions(),
     });
     return nodeOk ? EXIT_CODES.OK : EXIT_CODES.CONFIG;
@@ -545,6 +577,9 @@ export async function run(argv, io = {}) {
       track,
       ...(track === 'a' ? { pool_startup_options: buildTrackAPoolOptions() } : {}),
       search_path_audit_sql: SEARCH_PATH_AUDIT_SQL,
+      stats_ext_audit_sql: PG_STATS_EXT_AUDIT_SQL,
+      tls_pqc_audit_sql: PG_TLS_PQC_AUDIT_SQL,
+      rls_policy_audit_sql: RLS_POLICY_AUDIT_SQL,
       sql,
     });
     return EXIT_CODES.OK;
@@ -586,13 +621,60 @@ export async function run(argv, io = {}) {
     return EXIT_CODES.OK;
   }
 
+  if (cmd === 'audit-log') {
+    const sub = rest[0];
+    const subArgs = rest.slice(1);
+    if (sub !== 'verify') {
+      throw usageError('UNKNOWN_SUBCOMMAND', `Unknown audit-log subcommand "${sub || ''}"`, 'Valid audit-log subcommand: verify.');
+    }
+    const { flags, positionals } = parseFlags(subArgs, ['--file', '--receipt', '--public-key'], []);
+    if (positionals.length > 0) throw usageError('EXTRA_ARG', 'Unexpected positional argument', 'Use --file <audit.jsonl>.');
+    if (!flags['--file']) throw usageError('MISSING_REQUIRED_FLAG', 'Missing --file', 'Flag --file <audit.jsonl> is required.');
+    if (flags['--public-key'] && !flags['--receipt']) {
+      throw usageError('RECEIPT_REQUIRED', '--public-key requires --receipt', 'Provide --receipt <receipt.json> when verifying a receipt signature.');
+    }
+    let rawLog;
+    try {
+      rawLog = fs.readFileSync(flags['--file'], 'utf8');
+    } catch (err) {
+      throw dataError('AUDIT_LOG_READ_FAILED', 'Could not read audit log file', err.message);
+    }
+    let receipts = [];
+    if (flags['--receipt']) {
+      try {
+        const parsedReceipt = JSON.parse(fs.readFileSync(flags['--receipt'], 'utf8').replace(/^\uFEFF/, ''));
+        receipts = Array.isArray(parsedReceipt) ? parsedReceipt : [parsedReceipt];
+      } catch {
+        throw dataError('RECEIPT_READ_FAILED', 'Could not read receipt JSON', 'Flag --receipt must point to a readable JSON receipt file.');
+      }
+      if (receipts.length === 0) {
+        throw dataError('RECEIPT_MISSING', 'Receipt file contains no receipts', 'Flag --receipt must contain at least one receipt object.');
+      }
+    }
+    let publicKey = null;
+    if (flags['--public-key']) {
+      try {
+        publicKey = fs.readFileSync(flags['--public-key'], 'utf8');
+      } catch (err) {
+        throw dataError('PUBLIC_KEY_READ_FAILED', 'Could not read public key file', err.message);
+      }
+    }
+    const result = verifyAuditChain(rawLog, { receipts, publicKey });
+    writeJson(result);
+    return result.ok ? EXIT_CODES.OK : EXIT_CODES.DATAERR;
+  }
+
   if (cmd === 'mcp-pin') {
     const sub = rest[0];
     const subArgs = rest.slice(1);
-    if (!['sign', 'verify', 'capabilities'].includes(sub)) {
-      throw usageError('UNKNOWN_SUBCOMMAND', `Unknown mcp-pin subcommand "${sub || ''}"`, 'Valid mcp-pin subcommands: sign, verify, capabilities.');
+    if (!['sign', 'verify', 'capabilities', 'collisions'].includes(sub)) {
+      throw usageError('UNKNOWN_SUBCOMMAND', `Unknown mcp-pin subcommand "${sub || ''}"`, 'Valid mcp-pin subcommands: sign, verify, capabilities, collisions.');
     }
-    const { flags, positionals } = parseFlags(subArgs, ['--tools', '--pin', '--server', '--allow-capability'], ['--params-stdin']);
+    const { flags, positionals } = parseFlags(
+      subArgs,
+      ['--tools', '--pin', '--server', '--allow-capability', '--artifacts', '--edit-distance', '--jaccard'],
+      ['--params-stdin'],
+    );
     if (positionals.length > 0) throw usageError('EXTRA_ARG', 'Unexpected positional argument', 'Pass snapshots via --tools <path> or --params-stdin.');
     const readSnapshot = () => {
       const hasFile = flags['--tools'] !== undefined;
@@ -614,9 +696,36 @@ export async function run(argv, io = {}) {
         throw dataError('TOOLS_JSON_INVALID', 'Tools snapshot is not valid JSON', 'Input could not be parsed as valid JSON.');
       }
     };
+    const collectArtifactFiles = (rootDir) => {
+      const files = [];
+      const walk = (dir) => {
+        for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
+          if (ent.name === '.git' || ent.name === 'node_modules') continue;
+          const full = path.join(dir, ent.name);
+          if (ent.isSymbolicLink()) continue;
+          if (ent.isDirectory()) walk(full);
+          else if (ent.isFile()) files.push(path.relative(rootDir, full).replace(/\\/g, '/'));
+          if (files.length > 64) {
+            throw dataError('TOO_MANY_ARTIFACTS', 'Artifact directory exceeds 64-file cap', 'Pin at most 64 implementation artifact files.');
+          }
+        }
+      };
+      try {
+        walk(path.resolve(rootDir));
+      } catch (err) {
+        if (err instanceof CliError) throw err;
+        throw dataError('ARTIFACTS_READ_FAILED', 'Could not read artifacts directory', err.message);
+      }
+      return files.sort();
+    };
     const snapshot = readSnapshot();
     if (sub === 'sign') {
-      const pin = signToolSnapshot(snapshot, { server: flags['--server'] ?? 'unknown' });
+      const artifactsDir = flags['--artifacts'] ?? null;
+      const artifactFiles = artifactsDir ? collectArtifactFiles(artifactsDir) : null;
+      const pin = signToolSnapshot(snapshot, {
+        server: flags['--server'] ?? 'unknown',
+        ...(artifactFiles ? { artifacts: artifactFiles, baseDir: path.resolve(artifactsDir) } : {}),
+      });
       writeJson({ ok: true, ...pin });
       return EXIT_CODES.OK;
     }
@@ -628,6 +737,22 @@ export async function run(argv, io = {}) {
       writeJson(result);
       return result.ok ? EXIT_CODES.OK : EXIT_CODES.DATAERR;
     }
+    if (sub === 'collisions') {
+      const maxEditDistance = flags['--edit-distance'] !== undefined
+        ? parseIntFlag(flags['--edit-distance'], '--edit-distance')
+        : 2;
+      let descriptionJaccardThreshold = 0.75;
+      if (flags['--jaccard'] !== undefined) {
+        const parsed = Number(flags['--jaccard']);
+        if (!Number.isFinite(parsed) || parsed <= 0 || parsed > 1) {
+          throw dataError('INVALID_JACCARD', 'Invalid --jaccard threshold', 'Expected a number in (0, 1].');
+        }
+        descriptionJaccardThreshold = parsed;
+      }
+      const result = detectToolCollisions(snapshot, { maxEditDistance, descriptionJaccardThreshold });
+      writeJson(result);
+      return result.ok ? EXIT_CODES.OK : EXIT_CODES.DATAERR;
+    }
     if (!flags['--pin']) throw usageError('MISSING_REQUIRED_FLAG', 'Missing --pin', 'Flag --pin <pin.json> is required.');
     let pin;
     try {
@@ -635,13 +760,43 @@ export async function run(argv, io = {}) {
     } catch {
       throw dataError('PIN_READ_FAILED', 'Could not read pin file', 'Flag --pin must point to a readable JSON pin file.');
     }
-    const result = verifyToolSnapshot(pin, snapshot);
+    const artifactsDir = flags['--artifacts'] ?? null;
+    const liveArtifacts = artifactsDir ? collectArtifactFiles(artifactsDir) : null;
+    const result = verifyToolSnapshot(pin, snapshot, {
+      ...(artifactsDir ? { baseDir: path.resolve(artifactsDir), liveArtifacts } : {}),
+    });
+    writeJson(result);
+    return result.ok ? EXIT_CODES.OK : EXIT_CODES.DATAERR;
+  }
+
+  if (cmd === 'dpop') {
+    const sub = rest[0];
+    const subArgs = rest.slice(1);
+    if (sub !== 'verify') {
+      throw usageError('UNKNOWN_SUBCOMMAND', `Unknown dpop subcommand "${sub || ''}"`, 'Valid dpop subcommand: verify.');
+    }
+    const { flags, positionals } = parseFlags(subArgs, ['--params-file'], ['--params-stdin']);
+    if (positionals.length > 0) throw usageError('EXTRA_ARG', 'Unexpected positional argument', 'Pass JSON via --params-file or --params-stdin.');
+    const input = readParamsInput(flags, readStdin);
+    const result = verifyDpopProof(input.proof, {
+      method: input.method,
+      url: input.url,
+      expectedThumbprint: input.expected_thumbprint ?? null,
+      accessToken: input.access_token ?? null,
+      expectedNonce: input.expected_nonce ?? null,
+      ...(input.now !== undefined ? { now: input.now } : {}),
+      ...(input.max_age_sec !== undefined ? { maxAgeSec: input.max_age_sec } : {}),
+    });
     writeJson(result);
     return result.ok ? EXIT_CODES.OK : EXIT_CODES.DATAERR;
   }
 
   if (cmd === 'scaffold') {
-    const { flags, positionals } = parseFlags(rest, ['--out', '--vendor', '--host', '--resources'], ['--overwrite', '--plugin-manifests']);
+    const { flags, positionals } = parseFlags(
+      rest,
+      ['--out', '--vendor', '--host', '--resources'],
+      ['--overwrite', '--plugin-manifests', '--include-installer'],
+    );
     if (positionals.length > 0) throw usageError('EXTRA_ARG', 'Unexpected positional argument', 'Use --out <dir>.');
     if (!flags['--out']) throw usageError('MISSING_REQUIRED_FLAG', 'Missing --out', 'Flag --out <dir> is required.');
     const resources = flags['--resources']
@@ -654,6 +809,7 @@ export async function run(argv, io = {}) {
       ...(resources ? { resources } : {}),
       overwrite: Boolean(flags['--overwrite']),
       pluginManifests: Boolean(flags['--plugin-manifests']),
+      includeInstaller: Boolean(flags['--include-installer']),
     });
     writeJson(res);
     return EXIT_CODES.OK;
@@ -663,11 +819,14 @@ export async function run(argv, io = {}) {
     const { flags, positionals } = parseFlags(
       rest,
       ['--target', '--allow-prefix', '--listen', '--audit-log', '--user-agent'],
-      ['--allow-insecure-localhost', '--ssrf-guard', '--scrub-untrusted-responses', '--correlation-ids'],
+      ['--allow-insecure-localhost', '--ssrf-guard', '--scrub-untrusted-responses', '--redact-encoded-secrets', '--correlation-ids', '--audit-chain'],
     );
     if (positionals.length > 0) throw usageError('EXTRA_ARG', 'Unexpected positional argument', 'proxy takes flags only.');
     if (!flags['--target'] || !flags['--allow-prefix']) {
       throw usageError('MISSING_REQUIRED_FLAG', 'Missing --target or --allow-prefix', 'Specify --target <https-url> and --allow-prefix </path/>.');
+    }
+    if (flags['--audit-chain'] && !flags['--audit-log']) {
+      throw usageError('AUDIT_LOG_REQUIRED', '--audit-chain requires --audit-log <path>', 'Specify --audit-log <path> alongside --audit-chain.');
     }
     const token = env.AGENT_CLI_KIT_PROXY_TOKEN || '';
     if (!token) {
@@ -679,35 +838,6 @@ export async function run(argv, io = {}) {
         exitCode: EXIT_CODES.CONFIG,
       }));
     }
-    let auditFd = null;
-    let onAudit = null;
-    if (flags['--audit-log']) {
-      try {
-        auditFd = fs.openSync(flags['--audit-log'], 'a', 0o600);
-      } catch (err) {
-        throw new CliError(createProblemDetails({
-          status: 500, errorCode: 'AUDIT_LOG_UNAVAILABLE', title: 'Could not open proxy audit log',
-          detail: err.message, exitCode: EXIT_CODES.CONFIG,
-        }));
-      }
-      onAudit = (event) => {
-        // Headers, bodies and query strings are never in the event; redact again before writing.
-        const line = redactSecrets(JSON.stringify(event)).text + '\n';
-        try { fs.writeSync(auditFd, line); } catch { /* logging failure must not crash the proxy */ }
-      };
-    }
-    const proxy = createCredentialInjectingProxy({
-      targetOrigin: flags['--target'],
-      getToken: () => token,
-      allowedPathPrefixes: flags['--allow-prefix'].split(',').map((s) => s.trim()).filter(Boolean),
-      allowInsecureTargetLocalhost: Boolean(flags['--allow-insecure-localhost']),
-      clientToken: env.AGENT_CLI_KIT_PROXY_CLIENT_TOKEN || null,
-      onAudit,
-      scrubUntrustedResponses: Boolean(flags['--scrub-untrusted-responses']),
-      correlationIds: Boolean(flags['--correlation-ids']),
-      ssrfGuard: Boolean(flags['--ssrf-guard']),
-      userAgent: flags['--user-agent'] ?? null,
-    });
     const listenArg = flags['--listen'] || '127.0.0.1:8787';
     let listenTarget;
     if (listenArg.startsWith('\\\\.\\pipe\\') || listenArg.startsWith('/')) {
@@ -746,14 +876,98 @@ export async function run(argv, io = {}) {
       }
       listenTarget = { host, port };
     }
-    const addr = await proxy.listen(listenTarget);
-    writeJson({ ok: true, listening: addr, target_origin: new URL(flags['--target']).origin });
-    await new Promise((resolve) => {
-      process.once('SIGINT', resolve);
-      process.once('SIGTERM', resolve);
-    });
-    await proxy.close();
-    if (auditFd !== null) fs.closeSync(auditFd);
+    const clientToken = env.AGENT_CLI_KIT_PROXY_CLIENT_TOKEN || null;
+    let auditFd = null;
+    let onAudit = null;
+    const redactEncodedSecrets = Boolean(flags['--redact-encoded-secrets']);
+    if (flags['--audit-log']) {
+      let chain = null;
+      let existingRaw = '';
+      if (fs.existsSync(flags['--audit-log'])) {
+        try {
+          existingRaw = fs.readFileSync(flags['--audit-log'], 'utf8');
+        } catch (err) {
+          throw new CliError(createProblemDetails({
+            status: 500, errorCode: 'AUDIT_LOG_UNAVAILABLE', title: 'Could not read existing proxy audit log',
+            detail: err.message, exitCode: EXIT_CODES.CONFIG,
+          }));
+        }
+      }
+      if (flags['--audit-chain']) {
+        const existing = existingRaw.trim();
+        if (existing) {
+          const check = verifyAuditChain(existing);
+          if (!check.ok) {
+            throw new CliError(createProblemDetails({
+              status: 422, errorCode: 'AUDIT_CHAIN_CORRUPTED',
+              title: 'Existing audit chain failed verification',
+              detail: `Refusing to append to corrupted audit chain (${check.code}).`,
+              exitCode: EXIT_CODES.DATAERR,
+            }));
+          }
+          chain = createAuditChain({ genesisHash: check.head_hash, startSeq: check.verified_count });
+        } else {
+          chain = createAuditChain();
+        }
+      }
+      let needsLeadingNewline = existingRaw.length > 0 && !existingRaw.endsWith('\n');
+      try {
+        auditFd = fs.openSync(flags['--audit-log'], 'a', 0o600);
+      } catch (err) {
+        throw new CliError(createProblemDetails({
+          status: 500, errorCode: 'AUDIT_LOG_UNAVAILABLE', title: 'Could not open proxy audit log',
+          detail: err.message, exitCode: EXIT_CODES.CONFIG,
+        }));
+      }
+      const auditExtraSecrets = [token, ...(clientToken ? encodeSecretVariants(clientToken) : [])];
+      const redactAuditValue = (val) => {
+        if (typeof val === 'string') {
+          return redactSecrets(val, { extraSecrets: auditExtraSecrets, redactEncoded: redactEncodedSecrets }).text;
+        }
+        if (Array.isArray(val)) return val.map(redactAuditValue);
+        if (val && typeof val === 'object') {
+          const out = {};
+          for (const [k, v] of Object.entries(val)) out[k] = redactAuditValue(v);
+          return out;
+        }
+        return val;
+      };
+      onAudit = (event) => {
+        // Redact before chain hashing so entry_hash always matches the persisted JSONL line verbatim.
+        const safeEvent = redactAuditValue(event);
+        const record = chain ? chain.append(safeEvent).entry : safeEvent;
+        const prefix = needsLeadingNewline ? '\n' : '';
+        needsLeadingNewline = false;
+        const line = `${prefix}${JSON.stringify(record)}\n`;
+        try { fs.writeSync(auditFd, line); } catch { /* logging failure must not crash the proxy */ }
+      };
+    }
+    try {
+      const proxy = createCredentialInjectingProxy({
+        targetOrigin: flags['--target'],
+        getToken: () => token,
+        allowedPathPrefixes: flags['--allow-prefix'].split(',').map((s) => s.trim()).filter(Boolean),
+        allowInsecureTargetLocalhost: Boolean(flags['--allow-insecure-localhost']),
+        clientToken,
+        onAudit,
+        scrubUntrustedResponses: Boolean(flags['--scrub-untrusted-responses']),
+        redactEncodedSecrets,
+        correlationIds: Boolean(flags['--correlation-ids']),
+        ssrfGuard: Boolean(flags['--ssrf-guard']),
+        userAgent: flags['--user-agent'] ?? null,
+      });
+      const addr = await proxy.listen(listenTarget);
+      writeJson({ ok: true, listening: addr, target_origin: new URL(flags['--target']).origin });
+      await new Promise((resolve) => {
+        process.once('SIGINT', resolve);
+        process.once('SIGTERM', resolve);
+      });
+      await proxy.close();
+    } finally {
+      if (auditFd !== null) {
+        try { fs.closeSync(auditFd); } catch { /* ignore */ }
+      }
+    }
     return EXIT_CODES.OK;
   }
 

@@ -71,6 +71,18 @@ export async function unboundedCursorLoop(fetchPage, firstCursor) {
 
 export const badPg = {
   image: 'postgres:16.4',
+  pooler: 'pgbouncer:1.25.0',
   session: "SELECT set_config('app.site', 'x', false)",
   cte: 'WITH moved AS (DELETE FROM app.work_orders RETURNING id) SELECT * FROM moved',
 };
+
+export function badLocalAndPayload(httpMod, cp) {
+  // C38: wildcard 0.0.0.0 bind and local agent createServer missing Host/Origin checks
+  const srv = httpMod.createServer((req, res) => res.end('ok'));
+  srv.listen(8787, '0.0.0.0');
+  // C39: Python subprocess without -I isolated mode
+  cp.spawn('python3', ['helper.py']);
+  // C40: sensitive non-credential sequence payload leaked in URL query string
+  const seqUrl = 'https://api.example.org/v1/lookup?sequence=MKTAYIAKQRQISFVK';
+  return { srv, seqUrl };
+}

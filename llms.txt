@@ -8,42 +8,37 @@
 - `python/agent_cli_voice.py` runs the same offline contracts on Python 3.12. `python/voice_reader.py` is an optional host-only bounded reader for one approved quantity operation.
 - `README.md`: Overview, architecture, quick start, 70B key layout, and honest scope limits
 - `skills/agent-cli-kit/SKILL.md`: Agent skill instructions and workflows
-- `bin/agent-cli-kit.mjs`: Strict JSON CLI (`schema [--compact]`, `doctor`, `key`, `cursor`, `scrub`, `ratelimit`, `pg-sql`, `audit`, `scaffold`, `proxy`, `mcp-pin`)
+- `bin/agent-cli-kit.mjs`: Strict JSON CLI (`schema [--compact]`, `doctor`, `key`, `cursor`, `scrub`, `ratelimit`, `pg-sql`, `audit`, `audit-log verify`, `dpop verify`, `scaffold`, `proxy`, `mcp-pin sign|verify|capabilities|collisions`, `voice answer|plan|score` — 22 commands)
 - `lib/key.mjs`: 70B fixed-width key mint/verify (0-I/O CRC32), O(1) peppered HMAC-SHA256 auth, Gitleaks rule generator
 - `lib/cursor.mjs`: HMAC-SHA256 strict v2 Keyset cursor bound to `key_id`, `route`, `filter_hash`, `snapshot_cutoff_utc`, `exp`
-- `lib/pg.mjs`: Per-pool `createAgentTypes()`, `normalizePgTimestamptz`, Track A (`PGC_USERSET` 7 params) vs Track B (dedicated PG DDL), `LISTEN/NOTIFY` immediate disconnect fail-closed cache
-- `lib/proxy.mjs`: Tier-1 local credential-injecting HTTP proxy (loopback / UDS / Windows Named Pipe); strict header allowlists, enforced no-store, byte/deadline caps; opt-in pinned `userAgent`/`--user-agent`; RFC 9110 HTTP 304 passes through as a headers-only conditional response (other 3xx blocked); safe conditional-cache headers (`If-None-Match`/`If-Modified-Since` request, `ETag`/`Last-Modified`/restrictive `Cache-Control`/`Vary`/`Date` response)
-- `lib/scrubber.mjs`: Invisible Unicode/BiDi scrubber, Spotlighting, secret redactor
-- `lib/ratelimit.mjs`: IETF `draft-ietf-httpapi-ratelimit-headers-12` (`a`/`w`/`c`/`RateLimit-Partition`) + RFC 9110 `Retry-After`
+- `lib/pg.mjs`: Per-pool `createAgentTypes()`, `normalizePgTimestamptz`, Track A (`PGC_USERSET` 7 params) vs Track B (dedicated PG DDL), `LISTEN/NOTIFY` immediate disconnect fail-closed cache, plus DBA preflight SQL (`SEARCH_PATH_AUDIT_SQL`, `PG_STATS_EXT_AUDIT_SQL`, `PG_TLS_PQC_AUDIT_SQL`, `RLS_POLICY_AUDIT_SQL`)
+- `lib/proxy.mjs`: Tier-1 local credential-injecting HTTP proxy (loopback / UDS / Windows Named Pipe); strict header allowlists, enforced no-store, byte/deadline caps; single-resolution IP dial pinning under `ssrfGuard: true` (closes DNS-rebinding TOCTOU); opt-in `redactEncodedSecrets`/`--redact-encoded-secrets`, `--audit-chain`, `clientToken` sentinel (407 + 403 `PLACEHOLDER_LOCATION_DENIED`), pinned `userAgent`/`--user-agent`; RFC 9110 HTTP 304 passes through (other 3xx blocked); safe conditional-cache headers
+- `lib/audit-chain.mjs` (`agent-cli-kit/audit-chain`): Offline tamper-evident hash-chained JSONL audit logs (`createAuditChain`, `verifyAuditChain`), RFC 6962 domain-separated Merkle trees/proofs (`buildMerkleTree`, `verifyMerkleProof`), Ed25519 epoch receipts (`signAuditReceipt`, `verifyAuditReceiptSignature`); CLI `audit-log verify`
+- `lib/dpop.mjs` (`agent-cli-kit/dpop`): Offline RFC 9449 DPoP proof JWTs (`ES256`/`EdDSA`), RFC 7638 `jwkThumbprint`, `canonicalizeHtu`, `computeAccessTokenHash`, bounded `createDpopReplayCache`, private-JWK rejection; CLI `dpop verify`
+- `lib/scrubber.mjs`: Invisible Unicode/BiDi scrubber, Spotlighting, secret redactor + opt-in `encodeSecretVariants` / `redactEncoded`
+- `lib/ratelimit.mjs`: IETF `draft-ietf-httpapi-ratelimit-headers-12` (`a`/`w`/`c`/`RateLimit-Partition`) + RFC 9110 `Retry-After` + BioQ `X-RateLimit-Kind` & `classifyRateLimitError`
 - `lib/transport.mjs`: RFC 10095 / RFC 9700 URL, header, redirect, and CLI flag guards; opt-in `userAgent` default, ETag/conditional headers, bounded `createEtagCache`
-- `lib/audit.mjs`: 36-control static auditor (`C01`–`C36`) with measured/unmeasured evidence and incomplete gate
-- `docs/controls.md`: Full specification of controls `C01`–`C36`
+- `lib/audit.mjs`: 40-control static auditor (`C01`–`C40`, including upgraded `C27` PG CVE-2025-1094 + PgBouncer 1.26.2 and new `C37`–`C40`) with measured/unmeasured evidence and incomplete gate
+- `docs/controls.md`: Full specification of controls `C01`–`C40`
 - `docs/exit-codes.md`: `sysexits` 8-code contract and RFC 9457 Problem Details envelope
-- `lib/read-result.mjs`: bounded generated read CLI, JSON/NDJSON and continuation metadata; v2 opt-ins and v3 read optimization
+- `lib/read-result.mjs`: bounded generated read CLI, JSON/NDJSON and continuation metadata; v2/v3 opt-ins plus 3-value `epistemic_verdict`, `classifyServiceGate` warnings + `/ready`, `extractCacheHonesty`, `normalizeCatalogSnapshot`, `buildReplaySnippets`, bounded SSE `readBoundedSse`, and 304 cache `generation_warning`
 - `docs/read-result.md`: read-result v1/v2/v3 contracts, empty reasons, fresh fallback, overview, call budget, ETag cache
 - `lib/compact.mjs`: opt-in `compactRow`/`compactResult` (placeholder/detail removal) and `clampPageSize` (default 50, max 100)
 - `lib/overview.mjs`: `buildOverviewResult`, `verifyTotalsConsistency`, `buildServerQueryParams`, `createCallBudget`
 - `lib/voice.mjs`: voice-agent low-latency helpers — `buildCommandIndex`, `resolveCommandAlias`, `validateCommandArgs`, `formatVoiceBrief`, `runWithBudget` (`DEFAULT_VOICE_BUDGET_MS = 500`, `RECOMMENDED_VOICE_BUDGET_MS = 250`, `PROCESS_STARTUP_OVERHEAD_MS = 50`), `readFreshSnapshot`, `writeSnapshot`, `describeVoiceProfile` (includes `daemon`, `prewarm`, `turn_budget` contract sections)
-- `lib/voice-daemon.mjs` (`agent-cli-kit/voice-daemon`): resident loopback IPC voice daemon — `startVoiceDaemon` (RAM LRU cache 256 entries / 4 MiB, `127.0.0.1:0` + `X-Daemon-Token` CSPRNG session token, fresh/stale `formatVoiceBrief()` hits with 0 ms upstream wait, stale-while-revalidate singleflight background refresh, hard 250 ms deadline on cache miss → 504 `DEADLINE_EXCEEDED`, `GET /health`, `POST /shutdown`, idle auto-close), `queryVoiceDaemon`/`voiceDaemonRequest` loopback clients, `createPrewarmController` (default 45,000 ms interval, concurrency cap 1..8, `createCallBudget` integration, `stop()` clears the timer — zero leak), `allocateTurnBudget` (1,000 ms turn split across CLI/RTT/LLM/TTS: `remainingMs`, `slaMet`/`sla_met`, `exceededStage`/`exceeded_stage`, `recommendedCliBudgetMs`, `cliCanFix` = false when `rttMs + llmMs + ttsMs >= totalMs`)
-- `scripts/bench-voice-daemon.mjs`: N=50 offline benchmark over real loopback TCP IPC + 2,500 ms slow mock upstream (fresh hit 0.51 ms p95, stale hit 0.34 ms p95, miss+250 ms 252.6 ms p95, v0.7.0 subprocess `--prefer-snapshot` baseline 51.9 ms p95; 0 token leaks, 0 upstream-blocked hits)
-- `docs/voice-agent.md`: voice-agent low-latency contract, honest end-to-end 1 s limit table, flags, snapshot states, v0.6.0→v0.7.0→v0.8.0 comparison, daemon security boundary, 1,000 ms turn budget decomposition, benchmark and iteration log
+- `lib/voice-daemon.mjs` (`agent-cli-kit/voice-daemon`): resident loopback IPC voice daemon — `startVoiceDaemon`, `queryVoiceDaemon`/`voiceDaemonRequest`, `createPrewarmController`, `allocateTurnBudget`
+- `lib/voice-session.mjs` & `python/agent_cli_voice.py`: Node/Python-parity sessions with lossless speculative read-only prefetch (`speculate` + `commitOrQuery`/`commit_or_query`), barge-in spoken-prefix accounting (`recordBargeIn`/`record_barge_in`), `stats()`, `answerSpecKey`/`answer_spec_key`, and additive integer-only `speculative.hitRateBps`/`bargeInCount` scoring
+- `scripts/bench-voice-daemon.mjs`: N=50 offline benchmark over real loopback TCP IPC + 2,500 ms slow mock upstream
+- `docs/voice-agent.md`: voice-agent low-latency contract, honest end-to-end 1 s limit table, flags, snapshot states, daemon security boundary, 1,000 ms turn budget decomposition
 - `scripts/bench-read-optimization.mjs`: offline synthetic before/after read-optimization benchmark
-- `scripts/bench-voice-latency.mjs`: offline synthetic voice-latency benchmark (local loopback slow upstream, discovery/resolve/validate/brief measurements)
-- `docs/references.md`: primary standards, papers, and CVEs
+- `scripts/bench-voice-latency.mjs`: offline synthetic voice-latency benchmark
+- `docs/references.md`: primary standards, papers, and CVEs (updated through v0.11.0)
 - `docs/migration-v0.2.0.md`: migration and result contract
 - `docs/releasing.md`: repository-owned release process
 - `lib/sarif.mjs`: SARIF 2.1.0 audit rendering with baseline states and expiring suppressions
 - `lib/plugin-manifest.mjs`: Agent Plugins 1.0 portable manifest builders/validators, Agent Skills constraints, manifest digest pin helpers
-- `lib/mcp-pin.mjs`: Offline MCP tool fingerprint/sign/verify and capability classification (`mcp-pin sign|verify|capabilities`)
-- `lib/http-message-signature.mjs`: Opt-in RFC 9421 Ed25519 signing + RFC 9530 Content-Digest + bounded replay cache
+- `lib/mcp-pin.mjs`: Offline MCP tool & ETUDE artifact pinning (`pinToolArtifacts`/`verifyToolArtifacts`), ToolTweak collision/typosquat/mimicry detection (`detectToolCollisions`), and capability classification (`mcp-pin sign|verify|capabilities|collisions`)
+- `lib/http-message-signature.mjs`: Opt-in RFC 9421 Ed25519 + runtime-detected FIPS 204 `ml-dsa-65`/`ml-dsa-87` signing (`detectSignatureAlgorithms`, `allowedAlgorithms`) + RFC 9530 Content-Digest + bounded replay cache
 - `lib/idempotency.mjs`: Idempotency-Key grammar/fingerprint/400-422-409 helpers (library only; no write surface)
-- `lib/proxy.mjs` opt-ins: clientToken sentinel, onAudit/--audit-log, scrubUntrustedResponses, correlationIds, ssrfGuard, pinned userAgent/--user-agent
-- `lib/read-result.mjs` v2 opt-ins: --freshness/--max-age-hours, --partial-status/--allow-partial, --provenance, --generation, 202 job handles, classified failures
-- `lib/read-result.mjs` v3 opt-ins: --summary, --no-detail, --size, --view/--sort/--scope, --from/--to, --empty-reason, --fresh, --telemetry, --cache-file (ETag/304)
-- `lib/read-result.mjs` voice opt-ins (v3): --voice, --budget-ms, --snapshot-file, --max-stale-sec, --voice-max-bytes, --preflight-only, --prefer-snapshot (instant reply from a usable snapshot with 0 upstream calls: stale, ageSec, refreshRecommended when stale, snapshotUsed); describeReadCli() exposes voice.profile and voice.index
-- v0.7.0 proxy fixes: HTTP 304 is no longer mistaken for a redirect (no 502 UPSTREAM_REDIRECT_BLOCKED); --cache-file ETag/304 works through the proxy; pinned User-Agent for WAF/CDN default-UA blocking
-- Node process startup (~50 ms) precedes the --budget-ms timer; recommended --budget-ms 250; --prefer-snapshot measured p95 39.6 ms (fresh) / 39.3 ms (stale) with 0 upstream hits (N=15)
-- v0.8.0 resident voice daemon removes Node startup from the query path: fresh hit p95 0.51 ms, stale hit p95 0.34 ms over loopback IPC (N=50), 1 singleflight background refresh per stale burst, 0 upstream-blocked replies, 0 token leaks; cache miss + 250 ms deadline returns 504 DEADLINE_EXCEEDED at ~252.6 ms p95
-- v0.8.0 `allocateTurnBudget({ totalMs = 1000, cliMs, rttMs, llmMs, ttsMs })`: honest `slaMet`/`exceededStage`/`recommendedCliBudgetMs`; external stages `rtt + llm + tts >= totalMs` → `slaMet:false`, `cliCanFix:false` (end-to-end 1 s is not physically guaranteed)
-- Controls C34/C35/C36: fixed undersized page size (< 25), unbounded cursor loops without a page/call budget, fetch() without an AbortSignal timeout bound
+- `lib/scaffold.mjs`: Bounded starter project generator with opt-in `--plugin-manifests` and `--include-installer` (`scripts/install-cli.sh` + atomic non-secret `cli/config-store.mjs`)
 - End-to-end 1 second voice latency is NOT guaranteed; the CLI bounds only local stages, the --budget-ms hard deadline, and the stale snapshot fallback

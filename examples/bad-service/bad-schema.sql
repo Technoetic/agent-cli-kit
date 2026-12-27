@@ -35,3 +35,9 @@ CREATE OR REPLACE FUNCTION app.leaky_definer_empty() RETURNS void
   SECURITY DEFINER
   SET search_path = ''
 AS $$ SELECT 1; $$;
+
+-- C37: fragile current_setting(..., true) without NULLIF and direct GRANT SELECT on MATERIALIZED VIEW
+CREATE POLICY wo_fragile_guc ON app.work_orders FOR SELECT TO leaky_agent
+  USING (site_code = current_setting('app.site', true));
+CREATE MATERIALIZED VIEW app.mv_work_orders AS SELECT id, status FROM app.work_orders;
+GRANT SELECT ON app.mv_work_orders TO leaky_agent;
