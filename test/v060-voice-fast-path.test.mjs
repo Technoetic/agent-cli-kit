@@ -871,9 +871,10 @@ test('iter2: deadline covers local prep, job-accepted/empty-reason/write-failure
     async () => jsonResponse(200, { ...listPayload([]), latestLoadedDate: '2026-12-20', latestLoadedAt: '2026-12-20T00:00:00Z' }),
   );
   assert.equal(emptyReason.exitCode, 0);
-  assert.equal(emptyReason.json.status, 'empty');
+  assert.equal(emptyReason.json.status, 'not_loaded_yet');
   assert.equal(emptyReason.json.reason, 'not_loaded_yet');
-  assert.match(emptyReason.json.headline, /no items/);
+  assert.match(emptyReason.json.headline, /not loaded yet/);
+  assert.deepEqual(emptyReason.json.metrics, []);
 
   // An unwritable snapshot path is non-fatal and visible in the brief.
   const dir = tempDir();

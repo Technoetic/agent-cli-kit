@@ -154,7 +154,7 @@ Strict mode caches only projected quantities and refuses stale entries. The gene
 - An attempt meets the target when `firstValueMs + uncertaintyMs <= targetMs` and all correctness checks pass. `completeP95Ms` separately describes when callers hear the whole answer. For each percentile, the nearest rank uses **all attempts**. Invalid observations occupy the tail. Insufficient valid observations produce `null`. Report attempts, met, late and invalid alongside both percentiles.
 - Test cold, warm, concurrent, corrected, throttled and unavailable cases separately. Preserve failures in the aggregate. Tool timings alone cannot establish a caller-side one-second guarantee.
 
-## Speculative prefetch and barge-in (v0.10.0)
+## Speculative prefetch and barge-in (v0.11.0)
 
 Both `lib/voice-session.mjs` and `python/agent_cli_voice.py` support opt-in lossless read-only speculative prefetch and barge-in spoken-prefix accounting with identical contracts:
 

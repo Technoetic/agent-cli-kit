@@ -17,6 +17,9 @@
 
 **Agent CLI Kit**는 **RFC 10095 (BCP 249)**, **RFC 9700 (BCP 240)**, **RFC 9457**, **RFC 9449 (DPoP)**, **RFC 9421 / FIPS 204 ML-DSA**, **IETF `draft-ietf-httpapi-ratelimit-headers-12`**, **NIST SP 800-63B-4**, **OWASP Agentic Top 10 (2026)** 표준을 설치 의존성 없는 Node.js 모듈, 엄격한 JSON CLI, Python 3.12 표준 라이브러리 음성 응답기로 구현합니다.
 
+**v0.11.0:** Tier-1 프록시 DNS 리바인딩 다이얼 고정·인코딩 시크릿 마스킹·센티넬 차단, 변조 탐지 감사 체인(`audit-log verify`), 40개 보안 통제(`C01`–`C40`), 3값 인식론·유계 SSE 계약, ETUDE/ToolTweak MCP 고정·충돌 탐지, RFC 9449 DPoP·ML-DSA-65/87 서명, Node/Python 추측 음성 프리페치·바지인을 추가했습니다. [릴리스 노트](docs/releases/v0.11.0.md)
+**v0.10.0:** 날짜 범위 조회의 요청일·실제 조회일·대체 여부를 캐시와 음성 브리프에서도 보존합니다. 아직 적재되지 않았거나 기준일을 확인할 수 없는 경우 음성 수치 요약을 보류합니다. [릴리스 노트](docs/releases/v0.10.0.md) · [날짜 근거 계약](docs/read-result.md#date-basis-across-snapshot-and-voice-v0100)
+
 ## 빠른 시작
 
 **Node.js** `>=22.16.0`만 있으면 `npm install` 없이 바로 실행할 수 있습니다. (음성 단건 검증은 **Python 3.12** 표준 라이브러리만으로도 독립 실행됩니다.)
@@ -90,7 +93,7 @@ $ python -I -B python/agent_cli_voice.py answer --params-file examples/voice/ans
 <!-- md-viz:start:architecture -->
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/art/architecture-dark.svg">
-  <img src="docs/art/architecture.svg" width="640" alt="세 호스트와 음성 워커가 무의존 계층을 공유한다. AI 코딩 호스트, 음성 워커 → agent-cli-kit v0.10.0 (런타임 의존성 0): CLI · 감사, 프록시 · 키, 음성 데몬 → 원격 읽기 API, PostgreSQL">
+  <img src="docs/art/architecture.svg" width="640" alt="세 호스트와 음성 워커가 무의존 계층을 공유한다. AI 코딩 호스트, 음성 워커 → agent-cli-kit v0.11.0 (런타임 의존성 0): CLI · 감사, 프록시 · 키, 음성 데몬 → 원격 읽기 API, PostgreSQL">
 </picture>
 <!-- md-viz:end:architecture -->
 
@@ -115,7 +118,7 @@ sequenceDiagram
 ```
 
 <details>
-<summary>v0.10.0 전체 모듈·명령·표준 보장 명세 (20개 영역)</summary>
+<summary>v0.11.0 전체 모듈·명령·표준 보장 명세 (20개 영역)</summary>
 
 | 모듈 / 명령 | 기능 | 핵심 표준 및 보장 |
 |---|---|---|
@@ -255,7 +258,7 @@ agent-cli-kit/
 │   └── agent-cli-kit.mjs
 ├── docs/            ← 40개 통제·종료 코드·음성 계약·릴리스 노트 및 시각화 SVG
 │   ├── art/         ← README용 라이트·다크 대응 md-viz SVG
-│   ├── releases/    ← 버전별 릴리스 노트 (v0.1.0–v0.10.0)
+│   ├── releases/    ← 버전별 릴리스 노트 (v0.1.0–v0.11.0)
 │   ├── architecture.svg
 │   ├── controls.md
 │   ├── exit-codes.md
@@ -310,7 +313,7 @@ agent-cli-kit/
 │   └── verify-pg-fixture.mjs
 ├── skills/          ← 3개 호스트 공통 Agent Skills 정의 (SKILL.md)
 │   └── agent-cli-kit/
-├── test/            ← Node 내장 테스트 러너 기반 전체 단위·계약 테스트 스위트 (22개 파일)
+├── test/            ← Node 내장 테스트 러너 기반 전체 단위·계약 테스트 스위트 (23개 파일)
 │   ├── audit-evidence.test.mjs
 │   ├── audit.test.mjs
 │   ├── cli.test.mjs
@@ -332,7 +335,8 @@ agent-cli-kit/
 │   ├── v080-voice-daemon.test.mjs
 │   ├── v090-voice-answer.test.mjs
 │   ├── v090-voice-daemon.test.mjs
-│   └── v0100-security-and-contracts.test.mjs
+│   ├── v0100-date-basis.test.mjs
+│   └── v0110-security-and-contracts.test.mjs
 ├── .gitattributes
 ├── .gitignore
 ├── CHANGELOG.md     ← 버전별 변경 이력
@@ -352,7 +356,7 @@ agent-cli-kit/
 
 - [40개 보안·설계 통제 (`C01`–`C40`)](docs/controls.md)
 - [음성 에이전트 저지연 계약 (`agent-cli-kit/voice/v1`)](docs/voice-agent.md)
-- [음성 수량 응답·추측 프리페치·호출자 타이밍 (`v0.9.0`–`v0.10.0`)](docs/voice-answers.md)
+- [음성 수량 응답·추측 프리페치·호출자 타이밍 (`v0.9.0`–`v0.11.0`)](docs/voice-answers.md)
 - [읽기 결과 계약 (`v1`→`v3`) 및 읽기 최적화 도우미](docs/read-result.md)
 - [종료 코드 (`sysexits`) 및 RFC 9457 오류 계약](docs/exit-codes.md)
 - [표준·벤치마크·CVE 1차 근거 목록](docs/references.md)

@@ -116,7 +116,7 @@ All design decisions in `agent-cli-kit` trace back to primary specifications, se
 - **OWASP API Security Top 10 (2023) `API4:2023` — Unrestricted Resource Consumption** (listed above) — extended basis for `C36` (unbounded `fetch()`) and hard `--budget-ms` deadlines.
 - **Anthropic Engineering — Writing effective tools for agents**: https://www.anthropic.com/engineering/writing-tools-for-agents — concise, local-first tool responses and fewer round trips; basis for the compact command index, local preflight validation, and ≤ 512-byte voice briefs.
 
-## References absorbed in v0.10.0
+## References absorbed in v0.11.0
 
 **Standards, cryptography & advisories**
 - **RFC 9449 (2023-09)** & **RFC 7638 (2015-09)** — *OAuth 2.0 DPoP* & *JSON Web Key (JWK) Thumbprint*: https://www.rfc-editor.org/rfc/rfc9449 · https://www.rfc-editor.org/rfc/rfc7638 — opt-in `ES256`/`EdDSA` proof generation/verification, `ath`/`nonce`/`cnf.jkt` checks, private-JWK rejection, bounded `jti` replay cache (`lib/dpop.mjs`, CLI `dpop verify`).
@@ -137,7 +137,7 @@ All design decisions in `agent-cli-kit` trace back to primary specifications, se
 - *Speculative Tool Calls* (`arXiv:2601.15690`): https://arxiv.org/abs/2601.15690 — lossless read-only speculative prefetch (`session.speculate` + `turn.commitOrQuery`/`commit_or_query`) and barge-in spoken-prefix accounting (`recordBargeIn`/`record_barge_in`) across Node.js and Python 3.12.
 - **BioQ** (https://bioq.bio/docs) & **AstroQ** (https://astroq.ai3discovery.com/docs) public API patterns — 3-value `epistemic_verdict`, `warnings[]` + `/ready` gate classification, cache/corpus honesty (`extractCacheHonesty`), `/catalog` discovery (`normalizeCatalogSnapshot`), `/chat` replay equivalence (`buildReplaySnippets`), bounded SSE (`readBoundedSse`), `X-RateLimit-Kind`, `C40` query-payload privacy, and hardened `install-cli.sh` + atomic non-secret config store (`scaffold --include-installer`).
 
-## Roadmap (researched, not implemented in v0.10.0)
+## Roadmap (researched, not implemented in v0.11.0)
 
 - IETF `draft-das-agent-network-egress-finality-00`: https://datatracker.ietf.org/doc/draft-das-agent-network-egress-finality/ — multi-hop connection-generation-bound egress finality across external gateways.
 - *CapSeal* (`arXiv:2604.16762`), *Aegis OS* (`arXiv:2611.08516`), *MCP-Secure* (`doi:10.1109/OJCS.2026.3664314`) — OS/kernel-level capability sealing and socket-level local identity pinning.

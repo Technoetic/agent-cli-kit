@@ -13,10 +13,10 @@
 <path d="M166.5 135L166.5 160" fill="none" stroke="#59636e" stroke-width="2" stroke-linejoin="round"/><path d="M160.5 154H172.5L166.5 162Z" fill="#59636e"/>
 <path d="M473.5 135L473.5 160" fill="none" stroke="#59636e" stroke-width="2" stroke-linejoin="round"/><path d="M467.5 154H479.5L473.5 162Z" fill="#59636e"/>
 <rect x="20" y="166" width="600" height="127" fill="#ddf4ff" rx="12" stroke="#0969da" stroke-width="1.5"/>
-<text x="320" y="195.6" font-size="20" fill="#1f2328" text-anchor="middle" font-weight="600">agent-cli-kit v0.9.0 (런타임 의존성 0)</text>
+<text x="320" y="195.6" font-size="20" fill="#1f2328" text-anchor="middle" font-weight="600">agent-cli-kit v0.11.0 (런타임 의존성 0)</text>
 <rect x="34" y="207" width="181.33" height="72" fill="#ffffff" rx="10" stroke="#d1d9e0" stroke-width="1.5"/>
 <text x="124.67" y="236.6" font-size="20" fill="#1f2328" text-anchor="middle" font-weight="600">CLI · 감사</text>
-<text x="124.67" y="260.64" font-size="18" fill="#59636e" text-anchor="middle">19명령 · 36통제</text>
+<text x="124.67" y="260.64" font-size="18" fill="#59636e" text-anchor="middle">22명령 · 40통제</text>
 <rect x="229.33" y="207" width="181.33" height="72" fill="#ffffff" rx="10" stroke="#d1d9e0" stroke-width="1.5"/>
 <text x="320" y="236.6" font-size="20" fill="#1f2328" text-anchor="middle" font-weight="600">프록시 · 키</text>
 <text x="320" y="260.64" font-size="18" fill="#59636e" text-anchor="middle">70B 키 · 커서</text>

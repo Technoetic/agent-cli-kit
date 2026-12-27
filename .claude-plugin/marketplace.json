@@ -9,7 +9,7 @@
       "name": "agent-cli-kit",
       "source": "./",
       "description": "Design and audit read-only agent CLIs with 70-byte keys, a Tier-1 proxy, tamper-evident audit chains, MCP tool/artifact pinning, DPoP, PostgreSQL isolation and 40 controls. Verify spoken quantities, speculative prefetch, track deadlines and score caller-side latency in Node.js or Python.",
-      "version": "0.10.0"
+      "version": "0.11.0"
     }
   ]
 }

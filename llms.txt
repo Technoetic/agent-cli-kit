@@ -32,7 +32,7 @@
 - `docs/voice-agent.md`: voice-agent low-latency contract, honest end-to-end 1 s limit table, flags, snapshot states, daemon security boundary, 1,000 ms turn budget decomposition
 - `scripts/bench-read-optimization.mjs`: offline synthetic before/after read-optimization benchmark
 - `scripts/bench-voice-latency.mjs`: offline synthetic voice-latency benchmark
-- `docs/references.md`: primary standards, papers, and CVEs (updated through v0.10.0)
+- `docs/references.md`: primary standards, papers, and CVEs (updated through v0.11.0)
 - `docs/migration-v0.2.0.md`: migration and result contract
 - `docs/releasing.md`: repository-owned release process
 - `lib/sarif.mjs`: SARIF 2.1.0 audit rendering with baseline states and expiring suppressions

@@ -55,7 +55,8 @@ When a list response has `items: []`, the CLI compares `requestedRange.to` (CLI 
 | `reason` | Condition |
 |---|---|
 | `not_loaded_yet` | A latest loaded date exists and the requested upper bound is later than it |
-| `no_match` | The requested period is loaded (or no loaded date is known) and there are still no rows |
+| `no_match` | The requested upper bound is covered by the reported load date (or no upper bound was requested) and there are no rows |
+| `load_status_unknown` | A requested upper bound exists but the service reports no valid load date |
 
 `latestLoadedDate` is `YYYY-MM-DD`; `latestLoadedAt` is the bounded upstream timestamp (`null` when absent); `requestedRange` is `{from, to}` (`null` for each missing bound). Non-empty results do not carry `reason`.
 
@@ -64,13 +65,13 @@ When a list response has `items: []`, the CLI compares `requestedRange.to` (CLI 
 `resolveFreshBasis({ requestedRange, latestLoadedDate, latestLoadedAt })` returns:
 
 - `substituted: true` when `requestedRange.to > latestLoadedDate`, with `effectiveRange.to = latestLoadedDate` and `asOf = latestLoadedDate`. If `requestedRange.from > latestLoadedDate`, `effectiveRange.from` also becomes `latestLoadedDate` (single latest-loaded day).
-- `substituted: false` otherwise, with `asOf = latestLoadedDate ?? requestedRange.to ?? null`.
+- `substituted: false` otherwise, with `asOf = latestLoadedDate ?? null`.
 
 With `--fresh` and CLI `--from`/`--to`:
 
 1. First request uses the requested range.
 2. If the result is empty list rows **and** `resolveFreshBasis` substitutes, the CLI sends **one** follow-up request with the effective range (`to`, and `from` when present). No further retries happen.
-3. The successful output always contains `asOf`, `requestedRange` (original), `effectiveRange`, `substituted`, `latestLoadedDate`, and `latestLoadedAt`.
+3. The successful output always contains `asOf`, `requestedRange` (original), `effectiveRange`, `substituted`, `latestLoadedDate`, `latestLoadedAt` and `dateCoverage`. If the retry supplies a different loaded date, that reported date wins while the effective query range stays unchanged.
 
 Whether to follow a `next_cursor` remains the caller's decision; the CLI still returns one page per call. A `--fresh` fallback costs 2 calls total and is reflected in `--telemetry` `calls` and in client call budgets.
 
@@ -187,3 +188,33 @@ No new exit codes. v3 keeps the `sysexits` contract: `0` success (including 304 
 - `--cache-file` is a single-file local cache with bounded entries; it is not a shared HTTP cache (`RFC 9111` shared `stale-while-revalidate` remains roadmap). `--snapshot-file` adds a single-file local stale-while-revalidate fallback for `--budget-ms`; it is keyed to the exact request URL and is non-fatal on write failure.
 - End-to-end 1 second latency is not guaranteed: `--budget-ms` bounds only the CLI's own wait and aborts the upstream at the deadline; upstream network/DB, LLM, and TTS remain outside CLI control. See [docs/voice-agent.md](voice-agent.md).
 - `--summary`/`--no-detail` transform only the documented keys; they do not scrub untrusted text (use `lib/scrubber.mjs` / `scrub` for Spotlighting).
+
+
+### Date basis across snapshot and voice (v0.10.0)
+
+For explicit date bounds or `--fresh`, the CLI also reports
+`dateCoverage: "reported_loaded" | "not_loaded_yet" | "unknown"`, based on the
+service-reported latest loaded day and the effective query upper bound. This
+is not proof of full dataset completeness or hour-level freshness.
+`asOf` is the reported loaded day, never a date invented from the request.
+The effective range is the actual query sent. A substituted query remains
+explicitly substituted even when its snapshot age is zero.
+
+Dated snapshots add a local `readBasis` witness separate from the raw payload.
+Both deadline fallback and `--prefer-snapshot` restore the same date basis to
+JSON and the terminal NDJSON meta row. A snapshot with missing/mismatched date
+basis, inconsistent range, incompatible `--fresh` mode, or future timestamp
+cannot satisfy the query. Refresh old dated snapshots by making an upstream
+read. An empty result may report `emptyReason` separately from snapshot
+transport `reason`. Non-dated legacy snapshots remain compatible. Local
+snapshots are not cryptographically authenticated; use separate files per
+authorized trust domain and validate authoritative scope and freshness.
+
+Dated voice briefs include `dateBasis` (requested/effective ranges,
+substitution and coverage) and `asOf`; their text identifies earlier and
+cached data. Unknown or not-loaded coverage produces a nonnumeric
+`unconfirmed` or `not_loaded_yet` status and no metrics. The byte cap may omit
+a summary, not the date basis. If evidence cannot fit, exit 65
+(`VOICE_DATE_BASIS_TOO_LARGE`); no numeric answer is emitted. The strict
+v0.9.0 quantity projection is independent and remains the recommended way
+to speak an exact quantity. A row count is not a quantity.

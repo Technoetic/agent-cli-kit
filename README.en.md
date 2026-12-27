@@ -14,6 +14,9 @@ AI coding agents increasingly need to query remote operational systems (MES, ERP
 
 See the [4-layer read-only architecture diagram (SVG)](docs/architecture.svg).
 
+**v0.11.0:** Hardens the Tier-1 proxy (single-resolution dial pinning, encoded secret redaction, wrong-location sentinel 403, 204 handling), adds tamper-evident Merkle audit chains, expands static auditing to 40 controls (`C01`–`C40`), deepens epistemic/SSE contracts, adds ETUDE/ToolTweak MCP pinning & collisions, ships RFC 9449 DPoP & ML-DSA-65/87 agility, and adds lossless speculative voice prefetch & barge-in across Node.js and Python 3.12. See [release notes](docs/releases/v0.11.0.md).
+**v0.10.0:** Dated queries preserve requested/effective range and substitution evidence through cached JSON, NDJSON and voice briefs. Missing date coverage withholds numeric voice summaries. See [release notes](docs/releases/v0.10.0.md).
+
 ## Try a voice answer offline
 
 A single matching row with a quantity of `20` and unit `EA` produces **이십 개입니다.** in Korean. A confirmed zero produces **영 개입니다.** Missing, stale or ambiguous data produces no speech text. The example uses synthetic data and requires no account or network connection.
@@ -32,7 +35,7 @@ node bin/agent-cli-kit.mjs voice score --params-file examples/voice/score.json
 
 For calls, keep one Python 3.12 or Node.js worker warm. At 380 ms since speech end, the example allows 160 ms for lookup. The **1,000 ms target** covers the first correct quantity heard by the caller. Measuring it requires real audio timing. See the [voice integration guide](docs/voice-answers.md) for interruption handling, fresh data and testing.
 
-## What Ships in `v0.10.0`
+## What Ships in `v0.11.0`
 
 | Module / Command | What It Does | Key Standards & Guarantees |
 |---|---|---|
@@ -157,9 +160,9 @@ This repository ships cross-host plugin manifests and a shared skill (`skills/ag
 
 ## Documentation
 
-- [36 Security & Design Controls (`C01`–`C36`)](docs/controls.md)
+- [40 Security & Design Controls (`C01`–`C40`)](docs/controls.md)
 - [Voice-Agent Low-Latency Contract (`agent-cli-kit/voice/v1`)](docs/voice-agent.md)
-- [Voice Answers & Caller Timing (`v0.9.0`)](docs/voice-answers.md)
+- [Voice Answers, Speculative Prefetch & Caller Timing (`v0.9.0`–`v0.11.0`)](docs/voice-answers.md)
 - [Read-Result Contract (`v1`→`v3`) and Read Optimization Helpers](docs/read-result.md)
 - [Exit Codes (`sysexits`) & RFC 9457 Error Contract](docs/exit-codes.md)
 - [Primary Standards, Benchmarks & CVE References](docs/references.md)
@@ -170,7 +173,7 @@ This repository ships cross-host plugin manifests and a shared skill (`skills/ag
 
 ## Honest Scope Limits
 
-1. **Static analysis vs runtime verification:** `agent-cli-kit audit` inspects source text for 36 explicit patterns and reports exact `scanned_files` / `skipped_files`. A zero-finding result is not a pass when evidence is incomplete. The auditor does **not** connect to live databases or reverse proxies; run `SEARCH_PATH_AUDIT_SQL` for `SECURITY DEFINER` `proconfig`, and pair it with live PostgreSQL role tests, `EXPLAIN ANALYZE` index checks, and Ingress `Authorization: Bearer` pass-through checks. `C34`/`C35`/`C36` are lexical heuristics (page-size literal < 25; cursor loop without a budget token; `fetch()` without an `AbortSignal` bound), not measurements of live call volume or real timeouts. The proxy `ssrfGuard` is a pre-connect DNS check (no dial-address pinning on the fetch path), and `scrubUntrustedResponses` removes invisible characters only — it is not a complete prompt-injection defense.
+1. **Static analysis vs runtime verification:** `agent-cli-kit audit` inspects source text for 40 explicit patterns and reports exact `scanned_files` / `skipped_files`. A zero-finding result is not a pass when evidence is incomplete. The auditor does **not** connect to live databases or reverse proxies; run `SEARCH_PATH_AUDIT_SQL`, `PG_STATS_EXT_AUDIT_SQL`, `PG_TLS_PQC_AUDIT_SQL`, and `RLS_POLICY_AUDIT_SQL` alongside live PostgreSQL role tests, `EXPLAIN ANALYZE` index checks, and Ingress `Authorization: Bearer` pass-through checks. `C34`–`C40` are lexical heuristics, not measurements of live call volume, real timeouts, or live database state. Under `ssrfGuard: true`, the proxy resolves DNS once and dials the validated IP directly while preserving `Host` and TLS SNI (closing DNS-rebinding TOCTOU), but cannot prevent second-order SSRF inside upstream services. `scrubUntrustedResponses` removes invisible characters only — it is not a complete prompt-injection defense.
 2. **Read optimization scope:** `overview` endpoints, server-side `view`/`sort`/`scope` filters, and loaded-date fields are deployment responsibilities. The kit supplies bounded contracts, validation, consistency verification, and an opt-in single-file ETag/304 cache; it does not auto-paginate or replace a shared HTTP cache (`RFC 9111` remains roadmap).
 3. **Track A managed PostgreSQL trade-off:** When a managed DB host disallows `CREATE ROLE` and `PGC_SUSET` parameters (`temp_file_limit`), Track A enforces the 7 safe `PGC_USERSET` parameters per connection/transaction (`work_mem=4MB`, `statement_timeout=3000ms`, `default_transaction_read_only=on`, etc.) and separates `agent_auth`/`agent_audit` into a dedicated auth database. Because session-level read-only flags depend on application integrity, promote to Track B whenever role-capable or dedicated PostgreSQL is available.
 4. **Track B role scope:** The database administrator maps separate authenticated logins to scopes. Do not use a shared DB login for independent tenant isolation or treat a client-set custom session parameter as an authorization source. Verify effective grants, policies and deployment-specific functions.
