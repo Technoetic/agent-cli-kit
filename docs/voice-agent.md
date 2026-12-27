@@ -43,6 +43,21 @@ network, LLM, and TTS stages remain outside CLI control.
   `--budget-ms 250`, and `609.8 ms` with `--prefer-snapshot`. End-to-end 1 s is
   a budget design goal, not a library guarantee.
 
+### v0.8.0: warm daemon IPC vs subprocess snapshot modes
+
+| Mode | Mechanism | Wall-clock p95 (N, machine) | Upstream hits | What it removes | What it cannot remove |
+|---|---|---|---|---|---|
+| v0.6.0 `--voice --budget-ms 500` + stale snapshot | child Node process waits up to the budget, then answers stale | `501.8 ms` (N=15, documented in v0.6.0) | 1 (aborted at deadline) | network wait beyond the budget | Node startup (~50 ms), upstream RTT before abort |
+| v0.7.0 `--voice --prefer-snapshot` | child Node process reads a local snapshot file | `39.6 ms` fresh / `39.3 ms` stale (N=15) · re-measured `51.9 ms` fresh (N=50, `scripts/bench-voice-daemon.mjs`) | **0** | network wait entirely | Node process startup (~35–50 ms) per call |
+| **v0.8.0 warm daemon IPC** | resident loopback daemon answers from a RAM LRU cache over `127.0.0.1` TCP | **`0.51 ms` fresh / `0.34 ms` stale** (N=50, real loopback IPC) | **0** on fresh; 1 singleflight background refresh per stale burst | both network wait and Node process startup | external network/DB, LLM, TTS (outside CLI control) |
+| v0.8.0 cache miss + 250 ms deadline | daemon calls upstream once under `runWithBudget` and aborts at the deadline | `252.6 ms` (N=50) | 50 (each aborted at deadline) | unbounded upstream wait | the 250 ms budget itself, and upstream RTT |
+
+The v0.8.0 daemon is **opt-in** and additive: it does not change any v0.7.0 CLI
+flag or default output. It moves the `--prefer-snapshot` idea from a snapshot
+file read in a fresh child process to a resident process that keeps the
+formatted-from-cache data in RAM, so the query-path latency is one loopback
+round trip (p95 target ≤ 5 ms).
+
 ## Module: `lib/voice.mjs` (`agent-cli-kit/voice`)
 
 Zero runtime dependencies; every feature is opt-in and offline-testable.
@@ -82,6 +97,138 @@ The full 16-command kit index is 2,816 bytes (58.0% smaller than the pretty
 `refreshRecommended:true`; the `text` field appends `(cached, N sec old)`.
 Failure briefs keep the original `sysexits` exit code and carry `reason`
 (e.g. `DEADLINE_EXCEEDED`, `HTTP_404`, `USAGE_ERROR`).
+
+## Resident Daemon: `lib/voice-daemon.mjs` (`agent-cli-kit/voice-daemon`)
+
+Zero runtime dependencies; opt-in; loopback-only. Declared contracts:
+`agent-cli-kit/voice/daemon/v1`, `agent-cli-kit/voice/prewarm/v1`,
+`agent-cli-kit/voice/turn-budget/v1`.
+
+| Export | Purpose |
+|---|---|
+| `startVoiceDaemon(options)` | Binds `127.0.0.1:0` (ephemeral loopback TCP only; any other host throws `RangeError`). Requires `upstream(key, { signal, deadlineAt }) => Promise<object>`. Defaults: `deadlineMs 250` (`RECOMMENDED_VOICE_BUDGET_MS`), `refreshDeadlineMs 5000`, `freshSec 60`, `maxStaleSec 3600`, `maxEntries 256`, `maxBytes 4 MiB`, `maxEntryBytes 256 KiB`, `briefMaxBytes 512`, `idleTimeoutMs 300000` (0 disables). Resolves to a handle `{ contract, host, port, token, baseUrl, close(), isClosed(), health(), stats(), invalidate(key), refresh(key, ctx), waitForRefresh(key) }`. |
+| `queryVoiceDaemon({ port, token, key, timeoutMs })` | One loopback request to `GET /v1/brief?key=…`; returns the parsed `formatVoiceBrief()` JSON plus `httpStatus`, `clientElapsedMs`, `daemonCache`, `daemonState`, `daemonRefresh`, `daemonStored` read from response headers. Transport failure returns structured `{ ok:false, errorCode: 'DAEMON_UNREACHABLE' \| 'CLIENT_TIMEOUT', httpStatus: 0 }` — never throws for runtime failures. |
+| `voiceDaemonRequest({ port, token, method, path, body, timeoutMs })` | Low-level loopback client used for `/health`, `/shutdown`, or custom requests. Token goes only in `X-Daemon-Token` and never appears in the result. |
+| `createPrewarmController(options)` | `{ daemon | refresh, keys, intervalMs = 45000, concurrency = 1, callBudget, immediate = true }` → `{ start(), stop(), runPass(), status(), isRunning() }`. Interval bounds `1000..3600000` ms, concurrency `1..8`, keys ≤ 500 (deduplicated), key grammar 1..256 chars. Each refresh charges an optional `callBudget` once (denied → skipped + `budgetSkipped`). Key-level in-flight singleflight; an overlapping pass is skipped (`pass_in_progress`). The interval timer is `unref()`ed and always cleared by `stop()`; `stop()` aborts in-flight refresh signals — zero timer leak. |
+| `allocateTurnBudget({ totalMs = 1000, cliMs, rttMs, llmMs, ttsMs })` | Pure 1,000 ms turn splitter. Returns `sumMs`, `remainingMs`/`remaining_ms`, `slaMet`/`sla_met`, `exceededStage`/`exceeded_stage` (first cumulative stage crossing `totalMs` in `cli → rtt → llm → tts` order), `exceededStages`, `overBudgetByMs`, `externalMs`, `recommendedCliBudgetMs` (`max(0, totalMs − externalMs)`), `cliCanFix`, and per-stage `stages[]` (`ms`, `cumulativeMs`, `sharePct`). |
+| `VOICE_DAEMON_LIMITS`, `VOICE_DAEMON_CONTRACT`, `PREWARM_CONTRACT`, `TURN_BUDGET_CONTRACT`, `DEFAULT_DAEMON_DEADLINE_MS = 250`, `DEFAULT_PREWARM_INTERVAL_MS = 45000`, `DEFAULT_TURN_BUDGET_MS = 1000` | Constants and contract strings. |
+
+### HTTP endpoints and security boundary
+
+All endpoints require `X-Daemon-Token` (CSPRNG 32-byte base64url session token by
+default; compared as SHA-256 digests with `crypto.timingSafeEqual`) and a loopback
+`Host` header (`127.0.0.1:<port>` or `localhost:<port>`; anything else → `403
+INVALID_HOST`). Responses are `application/json; charset=utf-8`,
+`cache-control: no-store`, `x-content-type-options: nosniff`. The token is never
+logged, echoed in a body, or exposed by `/health`.
+
+| Route | Success | Errors |
+|---|---|---|
+| `GET /v1/brief?key=<key>` | `200` + `agent-cli-kit/voice/brief/v1` JSON (≤ `briefMaxBytes`, default 512 B). Headers: `x-daemon-cache: hit\|miss`, `x-daemon-state: fresh\|stale\|miss`, `x-daemon-refresh: none\|scheduled\|in-flight\|budget-skipped`, `x-daemon-stored: true\|false` (miss 200 only). | `400 INVALID_KEY` (missing/duplicate/over-256/control chars), `401 UNAUTHORIZED`, `403 INVALID_HOST`, `405 METHOD_NOT_ALLOWED`, `429 CALL_BUDGET_EXCEEDED` (+ `Retry-After`), `502 UPSTREAM_ERROR` (throw or non-object payload), `504 DEADLINE_EXCEEDED` (`ok:false`, `status:"timeout"`, `reason:"DEADLINE_EXCEEDED"`, `budgetMs`, `elapsedMs`). |
+| `GET /health` | `200` `{ ok, contract, status, uptimeMs, entries, bytes, refreshInFlight, limits, stats }` — counters and limits only; no keys, payloads, or token. | `401`, `403`, `405` |
+| `POST /shutdown` | `200` `{ ok:true, contract, status:"shutting_down" }`, then the server closes. Bounded body (`maxBodyBytes` 16 KiB → `413 PAYLOAD_TOO_LARGE`). | `401`, `403`, `405`, `413` |
+
+### Cache and refresh semantics
+
+- **RAM LRU cache:** `Map` insertion order is the recency order. Bounded by
+  `maxEntries` (256), total `maxBytes` (4 MiB), and per-entry `maxEntryBytes`
+  (256 KiB). An entry larger than a cap is answered but **not cached**
+  (`x-daemon-stored: false`). Evictions are counted in `stats.evictions`.
+- **Freshness:** an entry is `fresh` while `ageMs ≤ freshSec * 1000`, `stale`
+  while `ageMs ≤ maxStaleSec * 1000`, and is deleted and treated as a **miss**
+  once older than `maxStaleSec`. As with `readFreshSnapshot`, expiry wins when
+  `maxStaleSec < freshSec` (configured at startup).
+- **Fresh hit:** `formatVoiceBrief(payload, ...)` JSON with `stale:false`,
+  `ageSec`, no upstream call, no wait.
+- **Stale hit (stale-while-revalidate):** replies immediately with
+  `stale:true`, `ageSec`, `reason:"stale_cache"`, `refreshRecommended:true`,
+  `status:"stale"`, and schedules **one** background `runWithBudget` refresh for
+  that key (`refreshDeadlineMs` 5000 ms default). Concurrent hits for the same
+  key join the in-flight refresh (`refreshInFlight` / `refreshJoined`), so a
+  burst of N stale hits makes at most 1 upstream call. Refresh failure or
+  timeout is non-fatal: the stale entry stays, `stats.refreshFailures` grows.
+  An optional `callBudget` (`createCallBudget` from `agent-cli-kit/overview`) is
+  charged once per upstream call; a denied refresh is skipped
+  (`x-daemon-refresh: budget-skipped`), never charged.
+- **Cache miss:** one `runWithBudget` upstream call under `deadlineMs` (default
+  250 ms). Success caches the payload (`x-daemon-stored: true`) and returns a
+  fresh brief. Timeout aborts the upstream signal and returns `504
+  DEADLINE_EXCEEDED` immediately even if the upstream ignores abort (the
+  `runWithBudget` hard-deadline race). A timed-out or failed miss is never
+  cached.
+- **Idle auto-close:** with no requests for `idleTimeoutMs` (default 300,000 ms) the
+  daemon closes itself; `close()` is idempotent and aborts in-flight upstream
+  calls. `idleTimeoutMs: 0` disables auto-close (tests and long-lived agents).
+
+### 1,000 ms turn budget decomposition (`allocateTurnBudget`)
+
+`allocateTurnBudget()` is a pure function: the caller passes its measured or
+estimated stage durations and gets an honest verdict. It does **not** claim the
+CLI controls external stages (`external_stages_controlled: false`).
+
+| Input (`totalMs: 1000`) | `sumMs` | `remainingMs` | `slaMet` | `exceededStage` | `cliCanFix` | `recommendedCliBudgetMs` |
+|---|---|---|---|---|---|---|
+| `cli 5, rtt 40, llm 350, tts 180` (warm hit + fast external profile) | 575 | 425 | `true` | `null` | `false` | 430 |
+| `cli 500, rtt 40, llm 350, tts 180` (CLI slow) | 1070 | −70 | `false` | `tts` | `true` | 430 |
+| `cli 10, rtt 40, llm 700, tts 300` (external alone ≥ 1 s) | 1050 | −50 | `false` | `tts` | **`false`** | 0 |
+| `cli 300, rtt 800, llm 400, tts 100` (multi-stage overrun) | 1600 | −600 | `false` | `rtt` | `false` | 100 |
+
+Rules: `exceededStage` is the first stage (in `cli → rtt → llm → tts` cumulative
+order) whose running total exceeds `totalMs`; `exceededStages` lists every stage
+from that crossing onward. `externalMs = rttMs + llmMs + ttsMs`;
+`recommendedCliBudgetMs = max(0, totalMs − externalMs)` (clamped to `totalMs`).
+`cliCanFix` is `true` only when the turn is over budget **and** the external
+stages alone still fit inside `totalMs`. When `rttMs + llmMs + ttsMs >= totalMs`,
+`slaMet` is `false` and `cliCanFix` is `false`: the CLI layer cannot make
+end-to-end 1 s physically guaranteed.
+
+### Measured benchmark (`scripts/bench-voice-daemon.mjs`, N=50)
+
+Offline synthetic: a real loopback TCP connection to the daemon, a loopback HTTP
+"slow upstream" with a synthetic 2,500 ms delay, injected clock for the stale
+scenario, and real child Node processes for the v0.7.0 baseline. Quantiles use
+linear interpolation. Environment: Node.js v24.24.0, Linux x86_64.
+
+| Scenario | p50 | p95 | p99 | max | Checks |
+|---|---|---|---|---|---|
+| v0.8.0 warm fresh hit (RAM, loopback IPC) | 0.30 ms | **0.51 ms** | 0.61 ms | 0.68 ms | 50/50 fresh `200`, 0 upstream hits, 0 blocked |
+| v0.8.0 warm stale hit + singleflight refresh | 0.24 ms | **0.34 ms** | 0.77 ms | 1.10 ms | 50/50 stale `200` (+`refreshRecommended`), **1** upstream hit for 50 hits (49 joined), refresh still in flight after 50 hits, 0 blocked |
+| v0.8.0 cache miss + 250 ms deadline | 251.8 ms | 252.6 ms | 253.1 ms | 253.5 ms | 50/50 `504 DEADLINE_EXCEEDED`, 50 upstream calls aborted at the deadline |
+| v0.7.0 subprocess `--prefer-snapshot` baseline | 48.5 ms | 51.9 ms | 52.1 ms | 52.1 ms | 50/50 exit 0, `snapshotUsed:true`, 0 upstream calls |
+
+- Fresh hit: cold first connection `9.45 ms` (includes loopback TCP setup), then
+  5 warm-up hits, then N=50 measured hits.
+- Comparison: fresh p95 `0.51 ms` vs subprocess `51.9 ms` (−51.4 ms, −99.0%);
+  stale p95 `0.34 ms` (−51.6 ms, −99.3%); vs documented v0.6.0 `501.8 ms` (−99.9%).
+- Token leak occurrences across all 158 responses + health artifact: **0**.
+- Acceptance criteria (`fresh/stale hit p95 ≤ 5 ms`, `upstream blocking 0`,
+  `token leaks 0`, `singleflight = 1 refresh per stale burst`, `miss 504 all`):
+  **all passed** (script exits non-zero if any criterion fails).
+
+### Example (daemon + prewarm)
+
+```js
+import { startVoiceDaemon, queryVoiceDaemon, createPrewarmController, allocateTurnBudget } from 'agent-cli-kit/voice-daemon';
+
+const daemon = await startVoiceDaemon({
+  upstream: (key, { signal }) => fetchPayload(key, { signal }),
+  deadlineMs: 250, freshSec: 60, maxStaleSec: 3600,
+});
+const prewarm = createPrewarmController({ daemon, keys: ['work-orders list'], intervalMs: 45_000 });
+prewarm.start();
+
+const brief = await queryVoiceDaemon({ port: daemon.port, token: daemon.token, key: 'work-orders list' });
+// { ok:true, contract:'agent-cli-kit/voice/brief/v1', headline:'work-orders list: 25 items', stale:false, ageSec:0, ... }
+
+allocateTurnBudget({ totalMs: 1000, cliMs: 1, rttMs: 40, llmMs: 350, ttsMs: 180 });
+// { sumMs:571, remainingMs:429, slaMet:true, exceededStage:null, recommendedCliBudgetMs:430, cliCanFix:false, ... }
+
+prewarm.stop();
+await daemon.close();
+```
+
+`describeVoiceProfile()` exposes these contracts under `daemon`, `prewarm`, and
+`turn_budget` (additive; existing fields are unchanged).
 
 ## Read-Result Integration (opt-in flags on `agent-cli-kit/read-result/v3`)
 
@@ -181,12 +328,29 @@ With the labelled synthetic fast-profile external stages (RTT 40 + LLM 350 + TTS
 
 ## Honest scope limits
 
-- End-to-end 1 s is not guaranteed (see the stage table). The CLI bounds only
-  its own work: local validation, the `--budget-ms` deadline, the snapshot
-  fallback, and the `--prefer-snapshot` instant reply. Node process startup
-  (~50 ms) happens before the CLI deadline timer, so wall-clock is
-  `~50 ms + --budget-ms`; a very small `--budget-ms` can expire before a remote
-  answer arrives even when the service is healthy.
+- **End-to-end 1 s is not guaranteed (see the stage table).** The CLI bounds
+  only its own work: local validation, the `--budget-ms` deadline, the snapshot
+  fallback, the `--prefer-snapshot` instant reply, and the resident daemon's
+  local RAM cache / loopback IPC. External network/DB RTT, LLM inference, and
+  TTS synthesis are outside CLI control. Node process startup (~50 ms) happens
+  before the CLI deadline timer, so wall-clock is `~50 ms + --budget-ms`; a very
+  small `--budget-ms` can expire before a remote answer arrives even when the
+  service is healthy. The daemon removes process startup from the *query* path
+  (warm RAM hit p95 ≤ 5 ms target, measured 0.51 / 0.34 ms), but not from the
+  upstream measurement or the external stages.
+- **Daemon scope:** the daemon is loopback-only (`127.0.0.1:0`), not a shared
+  cache across hosts or processes, and its RAM cache is bounded and lost on exit.
+  The session token travels in `X-Daemon-Token` on loopback: protect the port and
+  token from other local users as you would any local IPC credential (on
+  multi-user hosts, OS-level loopback isolation is the deployment's
+  responsibility; the daemon is an optional add-on, not a sandbox boundary).
+  `POST /shutdown` and idle timeout end the daemon; it does not persist state.
+  `createPrewarmController` defaults to a 45 s interval and skips overlapping
+  passes; callers must stop it on shutdown (timers are `unref()`ed).
+- **Turn budget inputs are caller estimates:** `allocateTurnBudget()` is arithmetic
+  over the values the caller supplies; it does not measure LLM or TTS latency.
+  It reports `slaMet:false` and `cliCanFix:false` when `rttMs + llmMs + ttsMs >=
+  totalMs` instead of implying the CLI can fix an external overrun.
 - `--prefer-snapshot` is a CLI-layer instant reply only: it returns a local
   snapshot with 0 upstream calls. External network/DB, LLM, and TTS stages are
   still outside the CLI's control. A snapshot older than `--max-stale-sec` is
