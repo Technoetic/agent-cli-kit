@@ -1,0 +1,32 @@
+{
+  "targetMs": 1000,
+  "turns": [
+    {
+      "status": "ok",
+      "firstValueMs": 870,
+      "completeMs": 1190,
+      "uncertaintyMs": 10,
+      "valueOk": true,
+      "unitOk": true,
+      "scopeOk": true,
+      "freshnessOk": true,
+      "cancelled": false,
+      "previousSpeech": false
+    },
+    {
+      "status": "ok",
+      "firstValueMs": 1001,
+      "completeMs": 1190,
+      "uncertaintyMs": 0,
+      "valueOk": true,
+      "unitOk": true,
+      "scopeOk": true,
+      "freshnessOk": true,
+      "cancelled": false,
+      "previousSpeech": false
+    },
+    {
+      "status": "rate_limited"
+    }
+  ]
+}

@@ -748,7 +748,11 @@ test('agent-cli-kit schema --compact emits the compact voice command index in on
   assert.equal(out.trimEnd().includes('\n'), false, 'compact index is a single line');
   const index = JSON.parse(out);
   assert.equal(index.contract, COMMAND_INDEX_CONTRACT);
-  assert.equal(index.commands.length, 16);
+  assert.equal(index.commands.length, 19);
+  for (const command of ['voice answer', 'voice plan', 'voice score']) {
+    assert.equal(resolveCommandAlias(index, command).command, command);
+    assert.equal(validateCommandArgs(index, command, ['--params-stdin']).ok, true);
+  }
   assert.ok(Buffer.byteLength(out, 'utf8') < 4096, `compact CLI index should be a few KiB, got ${Buffer.byteLength(out)}`);
   const resolved = resolveCommandAlias(index, 'audit');
   assert.equal(resolved.command, 'audit');

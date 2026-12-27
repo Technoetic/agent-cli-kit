@@ -8,8 +8,8 @@
     {
       "name": "agent-cli-kit",
       "source": "./",
-      "description": "Design, scaffold, run, and audit read-only remote-query CLIs and 70-byte CRC32/HMAC API keys for AI agents (36 static controls).",
-      "version": "0.8.0"
+      "description": "Design and audit read-only agent CLIs with 70-byte keys, a Tier-1 proxy, MCP tool pinning, PostgreSQL isolation and 36 controls. Verify spoken quantities, track deadlines and score caller-side latency in Node.js or Python.",
+      "version": "0.9.0"
     }
   ]
 }

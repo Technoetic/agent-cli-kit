@@ -1,0 +1,31 @@
+{
+  "spec": {
+    "site": "demo",
+    "command": "inventory",
+    "screen": "summary",
+    "id": "PART-007",
+    "unit": "EA",
+    "asOf": "2026-03-10",
+    "locale": "ko",
+    "fields": {
+      "id": "item",
+      "value": "available",
+      "unit": "unit"
+    }
+  },
+  "response": {
+    "site": "demo",
+    "command": "inventory",
+    "screen": "summary",
+    "status": "ok",
+    "count": 1,
+    "asOf": "2026-03-10",
+    "rows": [
+      {
+        "item": "PART-007",
+        "available": "20",
+        "unit": "EA"
+      }
+    ]
+  }
+}

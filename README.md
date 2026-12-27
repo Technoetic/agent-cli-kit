@@ -27,10 +27,31 @@ AI coding agents increasingly need to query remote operational systems (MES, ERP
   <img src="docs/architecture.svg" alt="Agent CLI Kit 4-layer read-only architecture">
 </p>
 
-## What Ships in `v0.8.0`
+## Try a voice answer offline
+
+A single matching row with a quantity of `20` and unit `EA` produces **이십 개입니다.** in Korean. A confirmed zero produces **영 개입니다.** Missing, stale or ambiguous data produces no speech text. The example uses synthetic data and requires no account or network connection.
+
+```sh
+python -I -B python/agent_cli_voice.py answer --params-file examples/voice/answer.json
+```
+
+The same fixtures work with the Node CLI.
+
+```sh
+node bin/agent-cli-kit.mjs voice answer --params-file examples/voice/answer.json
+node bin/agent-cli-kit.mjs voice plan --params-file examples/voice/plan.json
+node bin/agent-cli-kit.mjs voice score --params-file examples/voice/score.json
+```
+
+For calls, keep one Python 3.12 or Node.js worker warm. At 380 ms since speech end, the example allows 160 ms for lookup. The **1,000 ms target** covers the first correct quantity heard by the caller. Measuring it requires real audio timing. See the [voice integration guide](docs/voice-answers.md) for interruption handling, fresh data and testing.
+
+## What Ships in `v0.9.0`
 
 | Module / Command | What It Does | Key Standards & Guarantees |
 |---|---|---|
+| `voice answer` · `voice plan` · `voice score` | Project one checked quantity, budget the remaining time and score caller observations | Offline JSON, matched Node.js and Python fixtures |
+| `lib/voice-session.mjs` · `python/agent_cli_voice.py` | Reject superseded responses before synthesis and playback | One dispatch per turn with a fresh scope check |
+| `python/voice_reader.py` | Optional trusted-host reader over one persistent TLS connection | One configured quantity query, no automatic redirects or retries, shared call budget |
 | `lib/key.mjs` · `key mint\|verify\|gitleaks` | Fixed-width **70-byte** key (`<3B>_ro_(live\|test)_<8B-Crockford-Base32>_<43B-Base62><6B-CRC32>`), 0-I/O typo/transposition filter, O(1) peppered `HMAC-SHA256` verification with `timingSafeEqual` & lazy rehash, Gitleaks TOML generator | NIST SP 800-63B-4 (`256.03 bits` entropy), 100% single-char & adjacent-transposition 0-I/O rejection |
 | `lib/cursor.mjs` · `cursor sign\|verify` | `HMAC-SHA256` Keyset pagination cursors bound to `key_id`, `route`, canonical `filter_hash`, `snapshot_cutoff_utc`, and `exp` | Strict cursor v2 rejects ambiguous JSON and binds key/route/filter; restart old v1 cursors |
 | `lib/proxy.mjs` · `proxy` | Tier-1 local credential-injecting HTTP proxy (loopback, Unix socket, or Windows Named Pipe `\\.\pipe\...`); opt-in `clientToken` sentinel (407), JSONL `onAudit`/`--audit-log`, `scrubUntrustedResponses`, `correlationIds`, `ssrfGuard`, pinned `userAgent`/`--user-agent`; RFC 9110 `304 Not Modified` passes through as a headers-only conditional response (other 3xx stay blocked); safe conditional-cache headers (`If-None-Match`/`If-Modified-Since` request, `ETag`/`Last-Modified`/restrictive `Cache-Control`/`Vary`/`Date` response) | `0 B` raw key inside agent sandbox, host-pinned, `GET`/`HEAD` + path and header allowlists; bounded deadlines and responses, enforced no-store, literal secret redaction |

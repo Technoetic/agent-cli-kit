@@ -8,3 +8,5 @@ Thumbs.db
 tmp/
 dist-tmp/
 coverage/
+__pycache__/
+*.pyc

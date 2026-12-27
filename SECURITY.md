@@ -4,9 +4,16 @@
 
 | Version | Supported |
 |---|---|
+| `0.9.x` | Yes |
 | `0.8.x` | Yes |
 | `0.7.x` | Yes |
 | `0.6.x` | Yes |
+
+## Voice data
+
+Resolve authorization, expected date, item, site, unit and column mapping in a trusted host. Scope each daemon to a single authorization boundary. Rotate the daemon token and clear cached results on a permission change. Keep caller identifiers, credentials, transcripts and raw responses out of timing logs.
+
+The optional Python reader lives in the trusted process. It sends a fixed JSON POST only to an operator-approved, server-enforced read endpoint. Set up a read-scoped credential there. Never accept connection settings, command names or arbitrary payloads from the model. The general proxy still permits only GET and HEAD for upstream reads.
 
 ## Reporting a Vulnerability
 
