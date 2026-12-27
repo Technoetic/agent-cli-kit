@@ -1,0 +1,21 @@
+# Security Policy
+
+## Supported Versions
+
+| Version | Supported |
+|---|---|
+| `0.1.x` | Yes |
+
+## Reporting a Vulnerability
+
+Please report security vulnerabilities privately via GitHub Security Advisories for `Technoetic/agent-cli-kit`:
+https://github.com/Technoetic/agent-cli-kit/security/advisories/new
+
+Do **not** open a public GitHub issue for suspected vulnerabilities in key generation, checksum verification, HMAC verification, cursor signing, credential-injecting proxy isolation, or static audit bypasses.
+
+## Scope & Honest Security Boundaries
+
+- **Key checksum (`CRC32`)** is an offline typo/transposition filter and secret-scanner false-positive guard, **never** a cryptographic MAC. Authentication always requires server-side peppered `HMAC-SHA256` with `crypto.timingSafeEqual`.
+- **Static auditor (`agent-cli-kit audit`)** inspects JavaScript/TypeScript/SQL/config source text against 24 defined controls (`C01`–`C24`). Passing static checks does not replace runtime penetration testing, live database privilege tests, or ingress header verification.
+- **Managed PostgreSQL Track A (`PGC_USERSET` session options)** relies on application integrity when `CREATE ROLE` is unavailable on a managed DB plan; promote to Track B (`CREATE ROLE`, column-level `GRANT SELECT`, `FORCE ROW LEVEL SECURITY`) whenever dedicated or role-capable PostgreSQL is available.
+- **No external runtime dependencies:** `agent-cli-kit` uses only Node.js built-in modules (`>=22.16.0`) and never transmits user keys, queries, or source files over the network.

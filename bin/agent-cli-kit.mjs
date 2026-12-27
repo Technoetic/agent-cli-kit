@@ -1,0 +1,610 @@
+#!/usr/bin/env node
+// agent-cli-kit CLI — dogfoods strict non-interactive AI agent CLI design:
+// - BOM-free UTF-8 JSON stdout only; stderr for diagnostics
+// - Strict flag/argument allowlist (unknown flag or extra positional arg -> exit 64 + RFC 9457)
+// - Refuses --api-key / --token / --secret / --password CLI flags (exit 64)
+// - Supports --params-file and --params-stdin for Windows PowerShell 5.1 safety
+
+import fs from 'node:fs';
+import path from 'node:path';
+import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
+import { CliError, EXIT_CODES, createProblemDetails } from '../lib/errors.mjs';
+import {
+  DEFAULT_VENDOR,
+  generateGitleaksRule,
+  mintKey,
+  parseAndVerifyKey,
+  shannonEntropy,
+} from '../lib/key.mjs';
+import { hashFilterParams, signCursor, verifyCursor } from '../lib/cursor.mjs';
+import { redactSecrets, scrubUntrustedText, spotlightUntrustedData } from '../lib/scrubber.mjs';
+import { buildRateLimitHeaders, parseRateLimitHeader } from '../lib/ratelimit.mjs';
+import { buildTrackAPoolOptions, generateTrackASql, generateTrackBSql } from '../lib/pg.mjs';
+import { assertNoForbiddenCliFlags } from '../lib/transport.mjs';
+import { createCredentialInjectingProxy } from '../lib/proxy.mjs';
+import { AUDIT_CONTROLS, auditProject } from '../lib/audit.mjs';
+import { scaffoldAgentCliProject } from '../lib/scaffold.mjs';
+
+const require = createRequire(import.meta.url);
+const pkg = require('../package.json');
+
+const COMMAND_SCHEMAS = Object.freeze({
+  schema: {
+    description: 'Emit machine-readable CLI command schema for progressive AI agent discovery.',
+    usage: 'agent-cli-kit schema [command]',
+    flags: [],
+  },
+  doctor: {
+    description: 'Verify Node.js runtime, UTF-8 non-TTY compatibility, and zero-dependency integrity.',
+    usage: 'agent-cli-kit doctor',
+    flags: [],
+  },
+  'key mint': {
+    description: 'Mint a fixed-width read-only AI agent API key with Crockford Base32 key_id, 256-bit Base62 secret, and IEEE 802.3 CRC32.',
+    usage: 'agent-cli-kit key mint [--vendor agk] [--env live|test]',
+    flags: ['--vendor', '--env'],
+  },
+  'key verify': {
+    description: 'Offline 0-I/O format and CRC32 check (reads JSON {"token":"..."} via --params-file or --params-stdin; CLI secret flags are forbidden).',
+    usage: 'agent-cli-kit key verify (--params-file <path> | --params-stdin) [--vendor agk] [--env live|test]',
+    flags: ['--params-file', '--params-stdin', '--vendor', '--env'],
+  },
+  'key gitleaks': {
+    description: 'Emit a Gitleaks .gitleaks.toml detection rule for the vendor prefix.',
+    usage: 'agent-cli-kit key gitleaks [--vendor agk]',
+    flags: ['--vendor'],
+  },
+  'cursor sign': {
+    description: 'Sign a key/route/filter/snapshot-bound Keyset pagination cursor (JSON payload + hex cursor_key via --params-file or --params-stdin).',
+    usage: 'agent-cli-kit cursor sign (--params-file <path> | --params-stdin)',
+    flags: ['--params-file', '--params-stdin'],
+  },
+  'cursor verify': {
+    description: 'Verify an HMAC-signed Keyset pagination cursor (via --params-file or --params-stdin).',
+    usage: 'agent-cli-kit cursor verify (--params-file <path> | --params-stdin)',
+    flags: ['--params-file', '--params-stdin'],
+  },
+  scrub: {
+    description: 'Scrub invisible Unicode tags (U+E0000-U+E007F), BiDi/Format chars, and apply Spotlighting framing.',
+    usage: 'agent-cli-kit scrub (--params-file <path> | --params-stdin) [--mode delimit|datamark] [--label UNTRUSTED_DATA]',
+    flags: ['--params-file', '--params-stdin', '--mode', '--label'],
+  },
+  'ratelimit build': {
+    description: 'Build IETF draft-ietf-httpapi-ratelimit-headers-12 headers paired with RFC 9110 Retry-After.',
+    usage: 'agent-cli-kit ratelimit build --quota <n> --remaining <n> --window <sec> [--reset <sec>] [--cost <n>] [--name <policy>] [--partition <key>]',
+    flags: ['--quota', '--remaining', '--window', '--reset', '--cost', '--name', '--partition'],
+  },
+  'pg-sql': {
+    description: 'Generate Track A (managed PG PGC_USERSET) or Track B (dedicated PG full defense) PostgreSQL DDL.',
+    usage: 'agent-cli-kit pg-sql --track <a|b> [--schema app] [--table work_orders] [--view v1_work_orders] [--columns c1,c2] [--app-role app_owner] [--agent-role agent_ro] [--tenant-column site_code] [--db-name app_db]',
+    flags: ['--track', '--schema', '--table', '--view', '--columns', '--app-role', '--agent-role', '--tenant-column', '--db-name'],
+  },
+  audit: {
+    description: 'Run static 24-control security audit (C01-C24) against an agent CLI/API/SQL codebase.',
+    usage: 'agent-cli-kit audit --project <dir> [--fail-on-finding]',
+    flags: ['--project', '--fail-on-finding'],
+  },
+  scaffold: {
+    description: 'Generate a clean 24/24-passing starter read-only agent CLI + API + PostgreSQL Track A/B DDL + .gitleaks.toml project.',
+    usage: 'agent-cli-kit scaffold --out <dir> [--vendor agk] [--host api.example.com] [--resources work-orders,inventory] [--overwrite]',
+    flags: ['--out', '--vendor', '--host', '--resources', '--overwrite'],
+  },
+  proxy: {
+    description: 'Run a Tier-1 local credential-injecting HTTP proxy (reads token from AGENT_CLI_KIT_PROXY_TOKEN env; refuses CLI token flags).',
+    usage: 'agent-cli-kit proxy --target <https-url> --allow-prefix </v1/agent/ro/> [--listen 127.0.0.1:8787] [--allow-insecure-localhost]',
+    flags: ['--target', '--allow-prefix', '--listen', '--allow-insecure-localhost'],
+  },
+});
+
+function makeWriters(io = {}) {
+  const writeStdout = io.writeStdout || ((chunk) => process.stdout.write(chunk));
+  const readStdin = io.readStdin || (() => fs.readFileSync(0, 'utf8'));
+  const env = io.env || process.env;
+  return {
+    writeJson(obj) {
+      writeStdout(`${JSON.stringify(obj, null, 2)}\n`);
+    },
+    readStdin,
+    env,
+  };
+}
+
+function usageError(errorCode, title, detail, fix = 'Run `agent-cli-kit schema` to inspect valid commands and flags.') {
+  return new CliError(createProblemDetails({
+    status: 400,
+    errorCode,
+    title,
+    detail,
+    fix,
+    exitCode: EXIT_CODES.USAGE,
+  }));
+}
+
+function dataError(errorCode, title, detail) {
+  return new CliError(createProblemDetails({
+    status: 422,
+    errorCode,
+    title,
+    detail,
+    exitCode: EXIT_CODES.DATAERR,
+  }));
+}
+
+function parseFlags(args, allowedValueFlags = [], allowedBoolFlags = []) {
+  const valSet = new Set(allowedValueFlags);
+  const boolSet = new Set(allowedBoolFlags);
+  const parsed = {};
+  const positionals = [];
+
+  for (let i = 0; i < args.length; i++) {
+    const tok = args[i];
+    if (tok.startsWith('-') && tok.length > 1) {
+      if (!tok.startsWith('--')) {
+        throw usageError('UNKNOWN_FLAG', `Unknown flag ${tok}`, `Short flag "${tok}" is not allowed on this command.`);
+      }
+      const eq = tok.indexOf('=');
+      const name = eq === -1 ? tok : tok.slice(0, eq);
+      if (boolSet.has(name)) {
+        if (eq !== -1) {
+          throw usageError('INVALID_FLAG_VALUE', `Boolean flag ${name} takes no value`, `Unexpected value on boolean flag ${name}`);
+        }
+        parsed[name] = true;
+      } else if (valSet.has(name)) {
+        let value;
+        if (eq !== -1) {
+          value = tok.slice(eq + 1);
+        } else {
+          if (i + 1 >= args.length) {
+            throw usageError('MISSING_FLAG_VALUE', `Missing value for ${name}`, `Flag ${name} requires a value.`);
+          }
+          value = args[++i];
+        }
+        if (parsed[name] !== undefined) {
+          throw usageError('DUPLICATE_FLAG', `Duplicate flag ${name}`, `Flag ${name} was supplied more than once.`);
+        }
+        parsed[name] = value;
+      } else {
+        throw usageError('UNKNOWN_FLAG', `Unknown flag ${name}`, `Flag "${name}" is not allowed on this command.`);
+      }
+    } else {
+      positionals.push(tok);
+    }
+  }
+  return { flags: parsed, positionals };
+}
+
+function readParamsInput(flags, readStdin) {
+  const hasFile = flags['--params-file'] !== undefined;
+  const hasStdin = Boolean(flags['--params-stdin']);
+  if (hasFile === hasStdin) {
+    throw usageError(
+      'PARAMS_SOURCE_REQUIRED',
+      'Exactly one of --params-file or --params-stdin is required',
+      'Pass sensitive or structured JSON inputs via --params-file <path> or --params-stdin.',
+    );
+  }
+  let raw;
+  try {
+    raw = hasFile
+      ? fs.readFileSync(flags['--params-file'], 'utf8')
+      : readStdin();
+  } catch (err) {
+    throw dataError('PARAMS_READ_FAILED', 'Could not read parameters input', err.message);
+  }
+  // Strip UTF-8 BOM written by Windows PowerShell 5.1 Out-File/Set-Content -Encoding UTF8
+  const cleaned = raw.replace(/^\uFEFF/, '');
+  try {
+    return JSON.parse(cleaned);
+  } catch {
+    // Never echo raw JSON.parse error message, which may quote sensitive input snippets
+    throw dataError('PARAMS_JSON_INVALID', 'Parameters input is not valid JSON', 'Input could not be parsed as valid JSON (check syntax and UTF-8 encoding).');
+  }
+}
+
+function parseIntFlag(raw, name) {
+  if (raw === undefined) throw usageError('MISSING_REQUIRED_FLAG', `Missing ${name}`, `Flag ${name} is required.`);
+  if (!/^\d+$/.test(raw)) throw dataError('INVALID_INTEGER', `Invalid integer for ${name}`, `Expected non-negative integer, got "${raw}".`);
+  return Number(raw);
+}
+
+export async function run(argv, io = {}) {
+  const { writeJson, readStdin, env } = makeWriters(io);
+  assertNoForbiddenCliFlags(argv);
+
+  if (argv.length === 0 || argv[0] === '--help' || argv[0] === '-h') {
+    if (argv.length > 1) {
+      throw usageError('EXTRA_ARG', 'Unexpected trailing arguments after --help', 'Run `agent-cli-kit --help` with no extra arguments.');
+    }
+    writeJson({
+      ok: true,
+      name: pkg.name,
+      version: pkg.version,
+      exit_codes: EXIT_CODES,
+      commands: Object.keys(COMMAND_SCHEMAS),
+      hint: 'Run `agent-cli-kit schema` for full machine-readable command schemas.',
+    });
+    return EXIT_CODES.OK;
+  }
+
+  if (argv[0] === '--version' || argv[0] === '-v') {
+    if (argv.length > 1) {
+      throw usageError('EXTRA_ARG', 'Unexpected trailing arguments after --version', 'Run `agent-cli-kit --version` with no extra arguments.');
+    }
+    writeJson({ ok: true, name: pkg.name, version: pkg.version });
+    return EXIT_CODES.OK;
+  }
+
+  const cmd = argv[0];
+  const rest = argv.slice(1);
+
+  if (cmd === 'schema') {
+    const { positionals } = parseFlags(rest, [], []);
+    if (positionals.length > 2) {
+      throw usageError('EXTRA_ARG', 'Too many arguments to schema', 'Usage: agent-cli-kit schema [command [subcommand]]');
+    }
+    if (positionals.length === 0) {
+      writeJson({ ok: true, name: pkg.name, version: pkg.version, exit_codes: EXIT_CODES, schemas: COMMAND_SCHEMAS });
+      return EXIT_CODES.OK;
+    }
+    const key = positionals.join(' ');
+    if (!COMMAND_SCHEMAS[key]) {
+      throw dataError('UNKNOWN_COMMAND_SCHEMA', `No schema for "${key}"`, `Valid commands: ${Object.keys(COMMAND_SCHEMAS).join(', ')}`);
+    }
+    writeJson({ ok: true, command: key, schema: COMMAND_SCHEMAS[key] });
+    return EXIT_CODES.OK;
+  }
+
+  if (cmd === 'doctor') {
+    const { positionals } = parseFlags(rest, [], []);
+    if (positionals.length > 0) throw usageError('EXTRA_ARG', 'Unexpected arguments to doctor', 'doctor accepts no positional arguments.');
+    const [major, minor] = process.versions.node.split('.').map(Number);
+    const nodeOk = major > 22 || (major === 22 && minor >= 16);
+    writeJson({
+      ok: nodeOk,
+      name: pkg.name,
+      version: pkg.version,
+      node_version: process.versions.node,
+      min_node_version: '22.16.0',
+      platform: process.platform,
+      arch: process.arch,
+      stdout_is_tty: Boolean(process.stdout.isTTY),
+      controls_count: AUDIT_CONTROLS.length,
+      zero_external_runtime_deps: true,
+      track_a_pg_options_preview: buildTrackAPoolOptions(),
+    });
+    return nodeOk ? EXIT_CODES.OK : EXIT_CODES.CONFIG;
+  }
+
+  if (cmd === 'key') {
+    const sub = rest[0];
+    const subArgs = rest.slice(1);
+    if (sub === 'mint') {
+      const { flags, positionals } = parseFlags(subArgs, ['--vendor', '--env'], []);
+      if (positionals.length > 0) throw usageError('EXTRA_ARG', 'Unexpected positional argument', 'key mint takes only --vendor and --env.');
+      const minted = mintKey({ vendor: flags['--vendor'] ?? DEFAULT_VENDOR, env: flags['--env'] ?? 'live' });
+      writeJson({
+        ok: true,
+        warning: 'Store token securely now; persist only peppered HMAC-SHA256 digest on server and emit Cache-Control: no-store.',
+        vendor: minted.vendor,
+        env: minted.env,
+        key_id: minted.keyId,
+        length: minted.length,
+        entropy_full_bits_per_char: Number(shannonEntropy(minted.token).toFixed(2)),
+        entropy_secret_bits_per_char: Number(shannonEntropy(minted.secret).toFixed(2)),
+        token: minted.token,
+      });
+      return EXIT_CODES.OK;
+    }
+    if (sub === 'verify') {
+      const { flags, positionals } = parseFlags(subArgs, ['--params-file', '--vendor', '--env'], ['--params-stdin']);
+      if (positionals.length > 0) throw usageError('EXTRA_ARG', 'Unexpected positional argument', 'Pass token JSON via --params-file or --params-stdin.');
+      const input = readParamsInput(flags, readStdin);
+      const res = parseAndVerifyKey(input.token, {
+        vendor: flags['--vendor'] ?? null,
+        expectedEnv: flags['--env'] ?? null,
+      });
+      if (!res.ok) {
+        writeJson(createProblemDetails({
+          status: 422,
+          errorCode: `KEY_${res.reason}`,
+          title: 'Key offline verification failed',
+          detail: `Offline format/CRC32 gate rejected key (${res.reason}) with 0 DB queries.`,
+          exitCode: EXIT_CODES.DATAERR,
+        }));
+        return EXIT_CODES.DATAERR;
+      }
+      writeJson({ ok: true, db_queries: 0, vendor: res.vendor, env: res.env, key_id: res.keyId, length: res.length });
+      return EXIT_CODES.OK;
+    }
+    if (sub === 'gitleaks') {
+      const { flags, positionals } = parseFlags(subArgs, ['--vendor'], []);
+      if (positionals.length > 0) throw usageError('EXTRA_ARG', 'Unexpected positional argument', 'key gitleaks accepts only --vendor.');
+      const vendor = flags['--vendor'] ?? DEFAULT_VENDOR;
+      writeJson({ ok: true, vendor, toml: generateGitleaksRule({ vendor }) });
+      return EXIT_CODES.OK;
+    }
+    throw usageError('UNKNOWN_SUBCOMMAND', `Unknown key subcommand "${sub || ''}"`, 'Valid key subcommands: mint, verify, gitleaks.');
+  }
+
+  if (cmd === 'cursor') {
+    const sub = rest[0];
+    if (sub !== 'sign' && sub !== 'verify') {
+      throw usageError('UNKNOWN_SUBCOMMAND', `Unknown cursor subcommand "${sub || ''}"`, 'Valid cursor subcommands: sign, verify.');
+    }
+    const subArgs = rest.slice(1);
+    const { flags, positionals } = parseFlags(subArgs, ['--params-file'], ['--params-stdin']);
+    if (positionals.length > 0) throw usageError('EXTRA_ARG', 'Unexpected positional argument', 'Pass JSON via --params-file or --params-stdin.');
+    const input = readParamsInput(flags, readStdin);
+    const keyBuf = Buffer.from(String(input.cursor_key_hex || ''), 'hex');
+    if (sub === 'sign') {
+      const filterHash = input.filter_hash || hashFilterParams(input.filters || {});
+      const cursor = signCursor({ ...input.payload, filter_hash: filterHash }, keyBuf);
+      writeJson({ ok: true, filter_hash: filterHash, cursor });
+      return EXIT_CODES.OK;
+    }
+    const expected = {
+      ...input.expected,
+      filter_hash: input.expected?.filter_hash || hashFilterParams(input.expected?.filters || {}),
+    };
+    const res = verifyCursor(input.cursor, expected, keyBuf);
+    if (!res.ok) {
+      writeJson(createProblemDetails({
+        status: 422,
+        errorCode: res.code,
+        title: 'Cursor verification failed',
+        detail: `Cursor rejected: ${res.code}`,
+        exitCode: EXIT_CODES.DATAERR,
+      }));
+      return EXIT_CODES.DATAERR;
+    }
+    writeJson({ ok: true, payload: res.payload });
+    return EXIT_CODES.OK;
+  }
+
+  if (cmd === 'scrub') {
+    const { flags, positionals } = parseFlags(rest, ['--params-file', '--mode', '--label'], ['--params-stdin']);
+    if (positionals.length > 0) throw usageError('EXTRA_ARG', 'Unexpected positional argument', 'Pass text JSON via --params-file or --params-stdin.');
+    const input = readParamsInput(flags, readStdin);
+    const mode = flags['--mode'] ?? 'delimit';
+    if (!['delimit', 'datamark'].includes(mode)) {
+      throw dataError('INVALID_SCRUB_MODE', 'Invalid scrub mode', 'Mode must be "delimit" or "datamark".');
+    }
+    const scrubbed = scrubUntrustedText(input.text ?? '');
+    const spotlight = spotlightUntrustedData(input.text ?? '', {
+      mode,
+      label: flags['--label'] ?? 'UNTRUSTED_DATA',
+    });
+    const redacted = redactSecrets(spotlight.text);
+    writeJson({
+      ok: true,
+      mode,
+      stripped_invisible_chars: scrubbed.strippedCount,
+      redacted_secret_patterns: redacted.redactions,
+      cleaned: scrubbed.cleaned,
+      spotlighted: redacted.text,
+    });
+    return EXIT_CODES.OK;
+  }
+
+  if (cmd === 'ratelimit') {
+    const sub = rest[0];
+    const subArgs = rest.slice(1);
+    if (sub === 'build') {
+      const { flags, positionals } = parseFlags(
+        subArgs,
+        ['--quota', '--remaining', '--window', '--reset', '--cost', '--name', '--partition'],
+        [],
+      );
+      if (positionals.length > 0) throw usageError('EXTRA_ARG', 'Unexpected positional argument', 'ratelimit build takes flags only.');
+      const quota = parseIntFlag(flags['--quota'], '--quota');
+      const remaining = parseIntFlag(flags['--remaining'], '--remaining');
+      const windowSec = parseIntFlag(flags['--window'], '--window');
+      const resetSec = flags['--reset'] !== undefined ? parseIntFlag(flags['--reset'], '--reset') : windowSec;
+      const cost = flags['--cost'] !== undefined ? parseIntFlag(flags['--cost'], '--cost') : null;
+      const headers = buildRateLimitHeaders({
+        policyName: flags['--name'] ?? 'agent-ro-default',
+        quota,
+        remaining,
+        windowSec,
+        resetSec,
+        cost,
+        partitionKey: flags['--partition'] ?? null,
+      });
+      writeJson({ ok: true, draft: 'draft-ietf-httpapi-ratelimit-headers-12', headers, parsed: parseRateLimitHeader(headers.RateLimit) });
+      return EXIT_CODES.OK;
+    }
+    throw usageError('UNKNOWN_SUBCOMMAND', `Unknown ratelimit subcommand "${sub || ''}"`, 'Valid ratelimit subcommand: build.');
+  }
+
+  if (cmd === 'pg-sql') {
+    const { flags, positionals } = parseFlags(
+      rest,
+      ['--track', '--schema', '--table', '--view', '--columns', '--app-role', '--agent-role', '--tenant-column', '--db-name'],
+      [],
+    );
+    if (positionals.length > 0) throw usageError('EXTRA_ARG', 'Unexpected positional argument', 'pg-sql takes flags only.');
+    const track = (flags['--track'] || '').toLowerCase();
+    if (track !== 'a' && track !== 'b') {
+      throw usageError('INVALID_TRACK', 'Required --track must be "a" or "b"', 'Use --track a (managed PG PGC_USERSET) or --track b (dedicated PG full DDL).');
+    }
+    const allowedColumns = flags['--columns']
+      ? flags['--columns'].split(',').map((s) => s.trim()).filter(Boolean)
+      : undefined;
+    const sql = track === 'a'
+      ? generateTrackASql({
+          sourceSchema: flags['--schema'] ?? 'app',
+          sourceTable: flags['--table'] ?? 'work_orders',
+          viewName: flags['--view'] ?? 'v1_work_orders',
+          ...(allowedColumns ? { allowedColumns } : {}),
+        })
+      : generateTrackBSql({
+          dbName: flags['--db-name'] ?? 'app_db',
+          agentRole: flags['--agent-role'] ?? 'agent_ro',
+          appOwnerRole: flags['--app-role'] ?? 'app_owner',
+          sourceSchema: flags['--schema'] ?? 'app',
+          sourceTable: flags['--table'] ?? 'work_orders',
+          viewName: flags['--view'] ?? 'v1_work_orders',
+          tenantColumn: flags['--tenant-column'] ?? 'site_code',
+          ...(allowedColumns ? { allowedColumns } : {}),
+        });
+    writeJson({
+      ok: true,
+      track,
+      ...(track === 'a' ? { pool_startup_options: buildTrackAPoolOptions() } : {}),
+      sql,
+    });
+    return EXIT_CODES.OK;
+  }
+
+  if (cmd === 'audit') {
+    const { flags, positionals } = parseFlags(rest, ['--project'], ['--fail-on-finding']);
+    if (positionals.length > 0) throw usageError('EXTRA_ARG', 'Unexpected positional argument', 'Use --project <dir>.');
+    if (!flags['--project']) throw usageError('MISSING_REQUIRED_FLAG', 'Missing --project', 'Flag --project <dir> is required.');
+    const report = auditProject(flags['--project']);
+    writeJson(report);
+    if (flags['--fail-on-finding'] && report.findings_count > 0) {
+      return EXIT_CODES.DATAERR;
+    }
+    return EXIT_CODES.OK;
+  }
+
+  if (cmd === 'scaffold') {
+    const { flags, positionals } = parseFlags(rest, ['--out', '--vendor', '--host', '--resources'], ['--overwrite']);
+    if (positionals.length > 0) throw usageError('EXTRA_ARG', 'Unexpected positional argument', 'Use --out <dir>.');
+    if (!flags['--out']) throw usageError('MISSING_REQUIRED_FLAG', 'Missing --out', 'Flag --out <dir> is required.');
+    const resources = flags['--resources']
+      ? flags['--resources'].split(',').map((s) => s.trim()).filter(Boolean)
+      : undefined;
+    const res = scaffoldAgentCliProject({
+      outDir: flags['--out'],
+      vendor: flags['--vendor'] ?? DEFAULT_VENDOR,
+      targetHost: flags['--host'] ?? 'api.example.com',
+      ...(resources ? { resources } : {}),
+      overwrite: Boolean(flags['--overwrite']),
+    });
+    writeJson(res);
+    return EXIT_CODES.OK;
+  }
+
+  if (cmd === 'proxy') {
+    const { flags, positionals } = parseFlags(rest, ['--target', '--allow-prefix', '--listen'], ['--allow-insecure-localhost']);
+    if (positionals.length > 0) throw usageError('EXTRA_ARG', 'Unexpected positional argument', 'proxy takes flags only.');
+    if (!flags['--target'] || !flags['--allow-prefix']) {
+      throw usageError('MISSING_REQUIRED_FLAG', 'Missing --target or --allow-prefix', 'Specify --target <https-url> and --allow-prefix </path/>.');
+    }
+    const token = env.AGENT_CLI_KIT_PROXY_TOKEN || '';
+    if (!token) {
+      throw new CliError(createProblemDetails({
+        status: 500,
+        errorCode: 'CREDENTIAL_MISSING',
+        title: 'Proxy token missing',
+        detail: 'Set AGENT_CLI_KIT_PROXY_TOKEN in the host environment outside the agent sandbox.',
+        exitCode: EXIT_CODES.CONFIG,
+      }));
+    }
+    const proxy = createCredentialInjectingProxy({
+      targetOrigin: flags['--target'],
+      getToken: () => token,
+      allowedPathPrefixes: flags['--allow-prefix'].split(',').map((s) => s.trim()).filter(Boolean),
+      allowInsecureTargetLocalhost: Boolean(flags['--allow-insecure-localhost']),
+    });
+    const listenArg = flags['--listen'] || '127.0.0.1:8787';
+    let listenTarget;
+    if (listenArg.startsWith('\\\\.\\pipe\\') || listenArg.startsWith('/')) {
+      listenTarget = listenArg;
+    } else {
+      let host;
+      let portStr;
+      if (listenArg.startsWith('[')) {
+        const closeBracket = listenArg.indexOf(']:');
+        if (closeBracket <= 1) {
+          throw usageError('INVALID_LISTEN', 'Invalid IPv6 --listen address', 'Use [::1]:port, 127.0.0.1:port, Unix socket path, or Windows \\\\.\\pipe\\name.');
+        }
+        host = listenArg.slice(1, closeBracket);
+        portStr = listenArg.slice(closeBracket + 2);
+      } else {
+        const idx = listenArg.lastIndexOf(':');
+        if (idx <= 0) {
+          throw usageError('INVALID_LISTEN', 'Invalid --listen address', 'Use 127.0.0.1:port, [::1]:port, Unix socket path, or Windows \\\\.\\pipe\\name.');
+        }
+        host = listenArg.slice(0, idx);
+        portStr = listenArg.slice(idx + 1);
+      }
+      if (!/^\d+$/.test(portStr)) {
+        throw usageError('INVALID_LISTEN_PORT', 'Invalid --listen port', 'Port must be a non-empty integer between 0 and 65535.');
+      }
+      const port = Number(portStr);
+      if (port < 0 || port > 65535) {
+        throw usageError('INVALID_LISTEN_PORT', 'Invalid --listen port', 'Port must be 0..65535.');
+      }
+      if (!['127.0.0.1', 'localhost', '::1'].includes(host.toLowerCase())) {
+        throw usageError(
+          'NON_LOOPBACK_LISTEN_FORBIDDEN',
+          'Tier-1 proxy must bind to loopback, UDS, or Named Pipe only',
+          `Refused non-loopback listen host "${host}" to avoid exposing an unauthenticated credential injector on the network.`,
+        );
+      }
+      listenTarget = { host, port };
+    }
+    const addr = await proxy.listen(listenTarget);
+    writeJson({ ok: true, listening: addr, target_origin: new URL(flags['--target']).origin });
+    await new Promise((resolve) => {
+      process.once('SIGINT', resolve);
+      process.once('SIGTERM', resolve);
+    });
+    await proxy.close();
+    return EXIT_CODES.OK;
+  }
+
+  throw usageError('UNKNOWN_COMMAND', `Unknown command "${cmd}"`, `Run \`agent-cli-kit schema\` to list valid commands.`);
+}
+
+export async function executeCli(argv, io = {}) {
+  const { writeJson } = makeWriters(io);
+  try {
+    return await run(argv, io);
+  } catch (err) {
+    if (err instanceof CliError) {
+      writeJson(err.problem);
+      return err.exitCode;
+    }
+    if (err instanceof RangeError || err instanceof TypeError) {
+      writeJson(createProblemDetails({
+        status: 422,
+        errorCode: 'VALIDATION_ERROR',
+        title: 'Input validation error',
+        detail: err.message,
+        exitCode: EXIT_CODES.DATAERR,
+      }));
+      return EXIT_CODES.DATAERR;
+    }
+    writeJson(createProblemDetails({
+      status: 500,
+      errorCode: 'INTERNAL_ERROR',
+      title: 'Unexpected internal error',
+      detail: err?.message || 'Unknown error',
+      exitCode: EXIT_CODES.INTERNAL,
+    }));
+    return EXIT_CODES.INTERNAL;
+  }
+}
+
+function realPathOrResolve(p) {
+  try {
+    return fs.realpathSync(p);
+  } catch {
+    return path.resolve(p);
+  }
+}
+
+const isDirectMain = Boolean(
+  process.argv[1] &&
+  realPathOrResolve(process.argv[1]) === realPathOrResolve(fileURLToPath(import.meta.url)),
+);
+
+if (isDirectMain) {
+  executeCli(process.argv.slice(2)).then((code) => {
+    process.exitCode = code;
+  });
+}

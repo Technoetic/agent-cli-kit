@@ -1,0 +1,51 @@
+{
+  "name": "agent-cli-kit",
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Zero-dependency toolkit and cross-host agent plugin (Claude Code, Codex, Antigravity) for designing, scaffolding, running, and auditing read-only remote-query CLIs and secure API keys for AI agents.",
+  "license": "MIT",
+  "author": "Technoetic",
+  "homepage": "https://github.com/Technoetic/agent-cli-kit",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Technoetic/agent-cli-kit.git"
+  },
+  "engines": {
+    "node": ">=22.16.0"
+  },
+  "bin": {
+    "agent-cli-kit": "./bin/agent-cli-kit.mjs"
+  },
+  "exports": {
+    ".": "./lib/index.mjs",
+    "./errors": "./lib/errors.mjs",
+    "./key": "./lib/key.mjs",
+    "./cursor": "./lib/cursor.mjs",
+    "./scrubber": "./lib/scrubber.mjs",
+    "./ratelimit": "./lib/ratelimit.mjs",
+    "./pg": "./lib/pg.mjs",
+    "./transport": "./lib/transport.mjs",
+    "./proxy": "./lib/proxy.mjs",
+    "./audit": "./lib/audit.mjs",
+    "./scaffold": "./lib/scaffold.mjs"
+  },
+  "scripts": {
+    "test": "node scripts/check-manifest.mjs",
+    "check:manifest": "node scripts/check-manifest.mjs",
+    "check:parity": "node scripts/check-parity.mjs",
+    "verify": "node scripts/check-manifest.mjs && node scripts/check-parity.mjs"
+  },
+  "keywords": [
+    "ai-agent",
+    "cli",
+    "api-key",
+    "security",
+    "rfc10095",
+    "rfc9700",
+    "rfc9457",
+    "postgresql",
+    "claude-code-plugin",
+    "codex-plugin",
+    "antigravity-plugin"
+  ]
+}

@@ -1,0 +1,20 @@
+-- Intentionally defective SQL fixture exercising controls C05, C08, C16, C17, C18, C19.
+CREATE ROLE leaky_agent LOGIN;
+
+CREATE TABLE agent_auth.api_keys (
+  key_id CHAR(8) PRIMARY KEY,
+  api_key_plain TEXT NOT NULL,
+  expires_at TIMESTAMPTZ
+);
+
+ALTER TABLE app.work_orders ENABLE ROW LEVEL SECURITY;
+ALTER TABLE app.work_orders FORCE ROW LEVEL SECURITY;
+CREATE POLICY wo_only_agent ON app.work_orders FOR SELECT TO leaky_agent USING (true);
+
+GRANT SELECT ON app.work_orders TO leaky_agent;
+CREATE VIEW agent_api.v1_work_orders WITH (security_invoker = true) AS
+  SELECT id, status FROM app.work_orders;
+
+CREATE TRIGGER trg_agent_key_invalidate
+  AFTER UPDATE ON agent_auth.api_keys
+  FOR EACH ROW EXECUTE FUNCTION agent_auth.notify_key_revoked();

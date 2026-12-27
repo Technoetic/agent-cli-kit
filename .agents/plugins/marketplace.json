@@ -1,0 +1,20 @@
+{
+  "name": "agent-cli-kit-local",
+  "interface": {
+    "displayName": "Agent CLI Kit"
+  },
+  "plugins": [
+    {
+      "name": "agent-cli-kit",
+      "source": {
+        "source": "local",
+        "path": "./"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Coding"
+    }
+  ]
+}

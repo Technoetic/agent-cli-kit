@@ -1,0 +1,109 @@
+<p align="center">
+  <img src="assets/logo.svg" width="96" height="96" alt="Agent CLI Kit logo">
+</p>
+
+<h1 align="center">Agent CLI Kit</h1>
+
+<p align="center">
+  <strong>Zero-dependency Node.js toolkit &amp; cross-host plugin (Claude Code · Codex · Antigravity)</strong><br>
+  Design, scaffold, run, and statically audit read-only remote-query CLIs and 70-byte API keys for AI agents.
+</p>
+
+<p align="center">
+  <a href="https://github.com/Technoetic/agent-cli-kit/actions/workflows/verify.yml"><img src="https://github.com/Technoetic/agent-cli-kit/actions/workflows/verify.yml/badge.svg" alt="Verify CI"></a>
+  <img src="https://img.shields.io/badge/node-%3E%3D22.16.0-339933" alt="Node.js >= 22.16.0">
+  <img src="https://img.shields.io/badge/dependencies-0-0E7490" alt="Zero runtime dependencies">
+  <img src="https://img.shields.io/badge/controls-24%20(C01--C24)-1D4ED8" alt="24 static controls">
+  <img src="https://img.shields.io/badge/license-MIT-475569" alt="MIT License">
+</p>
+
+---
+
+AI coding agents increasingly need to query remote operational systems (MES, ERP, ticketing, telemetry) without gaining write access, leaking API keys through process tables or prompt injection, or exhausting shared PostgreSQL hosts.
+
+**Agent CLI Kit** turns modern standards—**RFC 10095 (BCP 249)**, **RFC 9700 (BCP 240)**, **RFC 9457**, **IETF `draft-ietf-httpapi-ratelimit-headers-12`**, **NIST SP 800-63B-4**, and **OWASP Agentic Top 10 (2026)**—into directly usable zero-dependency Node.js modules, a strict JSON CLI, a Tier-1 credential-injecting proxy, PostgreSQL Track A/B DDL generators, and a 24-control static auditor.
+
+<p align="center">
+  <img src="docs/architecture.svg" alt="Agent CLI Kit 4-layer read-only architecture">
+</p>
+
+## What Ships in `v0.1.0`
+
+| Module / Command | What It Does | Key Standards & Guarantees |
+|---|---|---|
+| `lib/key.mjs` · `key mint\|verify\|gitleaks` | Fixed-width **70-byte** key (`<3B>_ro_(live\|test)_<8B-Crockford-Base32>_<43B-Base62><6B-CRC32>`), 0-I/O typo/transposition filter, O(1) peppered `HMAC-SHA256` verification with `timingSafeEqual` & lazy rehash, Gitleaks TOML generator | NIST SP 800-63B-4 (`256.03 bits` entropy), 100% single-char & adjacent-transposition 0-I/O rejection |
+| `lib/cursor.mjs` · `cursor sign\|verify` | `HMAC-SHA256` Keyset pagination cursors bound to `key_id`, `route`, canonical `filter_hash`, `snapshot_cutoff_utc`, and `exp` | Blocks cross-key replay, filter tampering, and `OFFSET` full scans |
+| `lib/proxy.mjs` · `proxy` | Tier-1 local credential-injecting HTTP proxy (loopback, Unix socket, or Windows Named Pipe `\\.\pipe\...`) | `0 B` raw key inside agent sandbox, host-pinned, `GET`/`HEAD` + path allowlist, blocks 3xx redirects (`502`), scrubs reflected secrets from responses |
+| `lib/pg.mjs` · `pg-sql --track a\|b` | Per-pool `createAgentTypes()` (zero global `pg.types` mutation), hardened `normalizePgTimestamptz`, Track A (`PGC_USERSET` 7 params + `SET LOCAL` helper) vs Track B (dedicated PG `CREATE ROLE`, column-level `GRANT SELECT`, `FORCE RLS` + app-owner policy, `AFTER UPDATE OR DELETE` `LISTEN/NOTIFY` trigger, 32B hash-chained audit log) + 5s fail-closed revocation cache | Never crashes managed PostgreSQL with `PGC_SUSET` (`temp_file_limit` `FATAL 42501`); never locks out existing app traffic under `FORCE RLS` |
+| `lib/scrubber.mjs` · `scrub` | Strips invisible Unicode Tags (`U+E0000`–`U+E007F`), BiDi/Format (`\p{Cf}`), and control chars; applies Spotlighting framing (`delimit` / `datamark`) and secret redaction | OWASP `ASI01`, Hines et al. (`arXiv:2403.14720`) |
+| `lib/ratelimit.mjs` · `ratelimit build` | Formats/parses IETF `draft-ietf-httpapi-ratelimit-headers-12` (`a`/`w`/`c`/`RateLimit-Partition`) paired with RFC 9110 `Retry-After` | Interoperable `429` pacing + flags stale `r`/`t` draft headers |
+| `lib/transport.mjs` · `lib/errors.mjs` | RFC 10095/9700 URL, query-token, `redirect: 'error'`, CLI secret flag (`--api-key`/`--token`), and ID guards; `sysexits` 8-code contract (`0, 64, 65, 69, 75, 77, 78, 1`) + RFC 9457 Problem Details | Fails closed locally (`exit 64` / `78`) before sending any unsafe request |
+| `lib/audit.mjs` · `audit` | Static 24-control (`C01`–`C24`) codebase auditor with exact `file:line` findings and explicit `scanned_files` / `skipped_files` accounting | Verified against `examples/good-service` (`0` findings) and `examples/bad-service` (`24/24` controls triggered) |
+| `lib/scaffold.mjs` · `scaffold` | Generates a starter read-only CLI, API middleware, Track A/B SQL, and `.gitleaks.toml` passing all 24 controls out of the box | Immediate production-aligned baseline |
+
+## 70-Byte Unified Key Format
+
+```text
+agk_ro_live_7K4M2Q9P_iaoGin5eh273FhlUeDSgoNmNEenBBoYUzHJMxwgsgJS19n66C
+|__________||______| |_________________________________________||____|
+ 12B prefix  8B keyId              43B Base62 secret            6B CRC32
+  (0..11)    (12..19)  _(20)            (21..63)                (64..69)
+```
+
+- **Why include an 8-byte public `key_id`?** Primary-key `O(1)` lookup reads `pepper_version` directly from the row so **pepper rotation requires 0 extra DB queries**, and audit logs/SIEM alerts can trace compromised keys without ever logging secret bytes.
+- **CRC32 is NOT a MAC:** It is strictly a `0`-I/O typo/transposition gate and secret-scanner false-positive filter. Server authentication always verifies `HMAC-SHA256(pepper, full_token)` with `crypto.timingSafeEqual`.
+
+## Quick Start
+
+Requires **Node.js `>=22.16.0`** (zero `npm install` dependencies).
+
+```bash
+git clone https://github.com/Technoetic/agent-cli-kit.git
+cd agent-cli-kit
+
+# 1. Run full test suite & doc/code parity gate
+npm run verify
+
+# 2. Inspect machine-readable CLI schema
+node bin/agent-cli-kit.mjs schema
+
+# 3. Mint a 70-byte key & emit its Gitleaks rule
+node bin/agent-cli-kit.mjs key mint --vendor agk --env live
+node bin/agent-cli-kit.mjs key gitleaks --vendor agk
+
+# 4. Audit clean and defective reference fixtures
+node bin/agent-cli-kit.mjs audit --project examples/good-service --fail-on-finding
+node bin/agent-cli-kit.mjs audit --project examples/bad-service
+
+# 5. Generate PostgreSQL Track A (managed PG) or Track B (dedicated PG) DDL
+node bin/agent-cli-kit.mjs pg-sql --track a --schema app --table work_orders --view v1_work_orders
+node bin/agent-cli-kit.mjs pg-sql --track b --schema app --table work_orders --view v1_work_orders --app-role app_owner --agent-role agent_ro
+```
+
+> **Windows PowerShell 5.1 tip:** Pass structured or sensitive JSON inputs via `--params-file <path>` or `--params-stdin` instead of inline quoted strings (`--api-key` and `--token` CLI flags are intentionally blocked with exit code `64`). `agent-cli-kit` always outputs BOM-free UTF-8 JSON to `stdout`.
+
+## Installing as an AI Coding Agent Plugin
+
+This repository ships cross-host plugin manifests and a shared skill (`skills/agent-cli-kit/SKILL.md`):
+
+- **Antigravity:** Copy or clone into `~/.gemini/config/plugins/agent-cli-kit` (`%USERPROFILE%\.gemini\config\plugins\agent-cli-kit` on Windows). Manifest: `plugin.json`.
+- **Claude Code:** Install from the local marketplace at `.claude-plugin/marketplace.json` (`plugin`: `.claude-plugin/plugin.json`).
+- **Codex:** Install via `.agents/plugins/marketplace.json` (`plugin`: `.codex-plugin/plugin.json`).
+
+## Documentation
+
+- [24 Security & Design Controls (`C01`–`C24`)](docs/controls.md)
+- [Exit Codes (`sysexits`) & RFC 9457 Error Contract](docs/exit-codes.md)
+- [Primary Standards, Benchmarks & CVE References](docs/references.md)
+- [Security Policy & Honest Scope Limits](SECURITY.md)
+- [Changelog](CHANGELOG.md)
+
+## Honest Scope Limits
+
+1. **Static analysis vs runtime verification:** `agent-cli-kit audit` inspects source text for 24 explicit patterns and reports exact `scanned_files` / `skipped_files`. It does **not** connect to live databases or reverse proxies; always pair it with live PostgreSQL role tests, `EXPLAIN ANALYZE` index checks, and Ingress `Authorization: Bearer` pass-through checks.
+2. **Track A managed PostgreSQL trade-off:** When a managed DB host disallows `CREATE ROLE` and `PGC_SUSET` parameters (`temp_file_limit`), Track A enforces the 7 safe `PGC_USERSET` parameters per connection/transaction (`work_mem=4MB`, `statement_timeout=3000ms`, `default_transaction_read_only=on`, etc.) and separates `agent_auth`/`agent_audit` into a dedicated auth database. Because session-level read-only flags depend on application integrity, promote to Track B whenever role-capable or dedicated PostgreSQL is available.
+3. **Key checksum vs authentication:** CRC32 filters typos and scanner false positives offline; authentication always requires server-side peppered `HMAC-SHA256` with `crypto.timingSafeEqual`.
+
+## License
+
+[MIT](LICENSE) — © 2026 Technoetic

@@ -1,0 +1,19 @@
+# agent-cli-kit
+
+> Zero-dependency Node.js (`>=22.16.0`) toolkit and cross-host agent plugin (Claude Code, Codex, Antigravity) for designing, scaffolding, running, and auditing read-only remote-query CLIs and 70-byte CRC32/HMAC API keys for AI agents.
+
+## Key Files
+- `README.md`: Overview, architecture, quick start, 70B key layout, and honest scope limits
+- `skills/agent-cli-kit/SKILL.md`: Agent skill instructions and workflows
+- `bin/agent-cli-kit.mjs`: Strict JSON CLI (`schema`, `doctor`, `key`, `cursor`, `scrub`, `ratelimit`, `pg-sql`, `audit`, `scaffold`, `proxy`)
+- `lib/key.mjs`: 70B fixed-width key mint/verify (0-I/O CRC32), O(1) peppered HMAC-SHA256 auth, Gitleaks rule generator
+- `lib/cursor.mjs`: HMAC-SHA256 Keyset cursor bound to `key_id`, `route`, `filter_hash`, `snapshot_cutoff_utc`, `exp`
+- `lib/pg.mjs`: Per-pool `createAgentTypes()`, `normalizePgTimestamptz`, Track A (`PGC_USERSET` 7 params) vs Track B (dedicated PG DDL), `LISTEN/NOTIFY` 5s fail-closed cache
+- `lib/proxy.mjs`: Tier-1 local credential-injecting HTTP proxy (loopback / UDS / Windows Named Pipe)
+- `lib/scrubber.mjs`: Invisible Unicode/BiDi scrubber, Spotlighting, secret redactor
+- `lib/ratelimit.mjs`: IETF `draft-ietf-httpapi-ratelimit-headers-12` (`a`/`w`/`c`/`RateLimit-Partition`) + RFC 9110 `Retry-After`
+- `lib/transport.mjs`: RFC 10095 / RFC 9700 URL, header, redirect, and CLI flag guards
+- `lib/audit.mjs`: 24-control static auditor (`C01`–`C24`)
+- `docs/controls.md`: Full specification of controls `C01`–`C24`
+- `docs/exit-codes.md`: `sysexits` 8-code contract and RFC 9457 Problem Details envelope
+- `docs/references.md`: 29 primary standards, papers, and CVEs

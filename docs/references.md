@@ -1,0 +1,45 @@
+# Primary Standards, Security Benchmarks & References
+
+All design decisions in `agent-cli-kit` trace back to primary specifications, security advisories, and peer-reviewed or empirical studies.
+
+## IETF RFCs & Standards-Track Drafts
+1. **RFC 10095 (BCP 249, 2026-12)** — *Protecting Credentials with HTTP APIs*: https://www.rfc-editor.org/rfc/rfc10095
+2. **RFC 9700 (BCP 240, 2025-01)** — *Best Current Practice for OAuth 2.0 Security*: https://www.rfc-editor.org/rfc/rfc9700
+3. **RFC 9457 (2023-07)** — *Problem Details for HTTP APIs*: https://www.rfc-editor.org/rfc/rfc9457
+4. **RFC 9449 (2023-09)** — *OAuth 2.0 Demonstrating Proof of Possession (DPoP)*: https://www.rfc-editor.org/rfc/rfc9449
+5. **RFC 8693 (2020-01)** — *OAuth 2.0 Token Exchange*: https://www.rfc-editor.org/rfc/rfc8693
+6. **RFC 8705 (2020-02)** — *OAuth 2.0 Mutual-TLS Client Authentication and Certificate-Bound Access Tokens*: https://www.rfc-editor.org/rfc/rfc8705
+7. **RFC 8785 (2020-06)** — *JSON Canonicalization Scheme (JCS)*: https://www.rfc-editor.org/rfc/rfc8785
+8. **RFC 9110 (2022-06)** — *HTTP Semantics* (`405 Allow`, `429 Retry-After`, `Cache-Control: no-store`): https://www.rfc-editor.org/rfc/rfc9110
+9. **RFC 9651 (2024-09)** — *Structured Field Values for HTTP*: https://www.rfc-editor.org/rfc/rfc9651
+10. **RFC 6750 (2012-10)** — *The OAuth 2.0 Authorization Framework: Bearer Token Usage*: https://www.rfc-editor.org/rfc/rfc6750
+11. **IETF `draft-ietf-httpapi-ratelimit-headers-12` (2026-11-20, Internet-Draft)** — *RateLimit header fields for HTTP* (`a`/`w`/`c`/`RateLimit-Partition`): https://datatracker.ietf.org/doc/html/draft-ietf-httpapi-ratelimit-headers-12
+
+## NIST, OWASP & Open Specifications
+12. **NIST SP 800-63B-4 (Final, 2025-07-31)** — *Digital Identity Guidelines: Authentication and Authenticator Management*: https://pages.nist.gov/800-63-4/sp800-63b.html
+13. **OWASP Top 10 for Agentic Applications 2026** (`ASI01`–`ASI03`): https://genai.owasp.org/resource/owasp-top-10-for-agentic-applications-for-2026/
+14. **OWASP LLM Prompt Injection Prevention Cheat Sheet**: https://cheatsheetseries.owasp.org/cheatsheets/LLM_Prompt_Injection_Prevention_Cheat_Sheet.html
+15. **OWASP Secrets Management Cheat Sheet**: https://cheatsheetseries.owasp.org/cheatsheets/Secrets_Management_Cheat_Sheet.html
+16. **OWASP API Security Top 10 (2023)**: https://owasp.org/API-Security/
+17. **OpenAPI Specification 3.2.0 (2025-09-19)**: https://spec.openapis.org/oas/v3.2.0.html
+18. **Model Context Protocol (MCP) Specification (`2026-07-28` / `2025-11-25`)**: https://modelcontextprotocol.io/specification/
+19. **Command Line Interface Guidelines (`clig.dev`)**: https://clig.dev/
+
+## Database, Vendor Engineering, Research & Security Advisories
+20. **PostgreSQL 17/18 Documentation — Row Security Policies / Views (`security_invoker`, `security_barrier`) / `LISTEN`/`NOTIFY` / Read-Only Transactions**:
+    - https://www.postgresql.org/docs/17/ddl-rowsecurity.html
+    - https://www.postgresql.org/docs/17/sql-createview.html
+    - https://www.postgresql.org/docs/17/sql-notify.html
+    - https://www.postgresql.org/docs/17/sql-set-transaction.html
+21. **node-postgres (`pg`) Queries & Type Parsing**: https://node-postgres.com/features/queries
+22. **GitHub Engineering — Behind GitHub's New Authentication Token Formats**: https://github.blog/engineering/platform-security/behind-githubs-new-authentication-token-formats/
+23. **AWS CLI v2 Pagination, `credential_process`, and `credsd` (macOS/Linux Developer Preview)**:
+    - https://docs.aws.amazon.com/cli/latest/userguide/cli-usage-pagination.html
+    - https://docs.aws.amazon.com/cli/latest/userguide/cli-configure-sourcing-external.html
+    - https://docs.aws.amazon.com/cli/latest/userguide/cli-authentication-credsd.html
+24. **Hines et al. (Microsoft, `arXiv:2403.14720`)** — *Defending Against Indirect Prompt Injection Attacks With Spotlighting*: https://arxiv.org/abs/2403.14720
+25. **Malik et al. (`arXiv:2610.30157`)** — *MCP vs CLI for AI Agents*: https://arxiv.org/abs/2610.30157
+26. **Simon Willison (2025-06-16)** — *The Lethal Trifecta for AI Agents*: https://simonwillison.net/2025/Jun/16/the-lethal-trifecta/
+27. **Zylos Research (2026-12-17)** — *Credential-Injecting Egress Proxies for Sandboxed AI Agents*: https://zylos.ai/research/2026-12-17-credential-injecting-egress-proxies-sandboxed-ai-agents/
+28. **CVE-2026-42208** (LiteLLM Proxy `1.81.16..<1.83.7` Pre-Auth SQLi in `Authorization: Bearer`): https://www.cve.org/CVERecord?id=CVE-2026-42208
+29. **CVE-2026-109561** (Goose `1.28.0..<1.44.0` Persisted Read-Only Annotation Approval Bypass): https://www.cve.org/CVERecord?id=CVE-2026-109561

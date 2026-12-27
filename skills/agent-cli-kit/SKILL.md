@@ -1,0 +1,56 @@
+---
+name: agent-cli-kit
+description: Design, scaffold, verify, and statically audit read-only remote-query CLIs, 70-byte CRC32/HMAC API keys, Tier-1 credential-injecting proxies, and PostgreSQL Track A/B isolation for AI agents. Use when building or reviewing an AI agent CLI, API key auth layer, or read-only remote data gateway.
+---
+
+# Agent CLI Kit
+
+Use `agent-cli-kit` whenever a user asks to design, scaffold, harden, or audit a **read-only remote-query CLI**, **API key system**, **credential-injecting proxy**, or **PostgreSQL isolation layer** for AI agents.
+
+## Core Principles
+
+1. **Read-Only Surface & Strict Parsing:** Expose only explicit read verbs (`list`, `get`, `summary`, `schema`, `doctor`). Reject unknown flags, extra positional arguments, arbitrary SQL commands, and `--api-key`/`--token` flags locally with exit code `64` and RFC 9457 `application/problem+json`.
+2. **Zero Secrets in Sandbox (Tier-1 Proxy First):** Prefer a host-side credential-injecting proxy (`lib/proxy.mjs`) over UDS, Windows Named Pipe (`\\.\pipe\...`), or loopback so the agent process, env, and files hold `0 B` of raw key material.
+3. **70-Byte Fixed-Width Key Format:** Use `<3B-vendor>_ro_(live|test)_<8B-Crockford-Base32-keyId>_<43B-Base62-secret><6B-Base62-CRC32>` (`lib/key.mjs`). Reject typos/transpositions with `0` DB queries via CRC32, look up by `key_id` PK in O(1) (even across pepper rotation), verify peppered `HMAC-SHA256` with `crypto.timingSafeEqual`, enforce `expires_at NOT NULL`, and emit `Cache-Control: no-store`.
+4. **RFC 10095 & RFC 9700 Transport Discipline:** Block plaintext `http://` (except explicit local dev opt-in), forbid query-string tokens (`?api_key=` / `?token=`), disable automatic redirects (`redirect: 'error'` / `'manual'`), and verify Ingress `Authorization: Bearer` pass-through before production deployment.
+5. **Context-Window & Pagination Safety:** Default to concise 7-field projections, enforce byte/row caps at complete JSON row boundaries (never silent truncation), and sign Keyset cursors with `HMAC-SHA256` bound to `key_id`, `route`, `filter_hash`, `snapshot_cutoff_utc`, and `exp` (`lib/cursor.mjs`).
+6. **PostgreSQL Track A vs Track B & Per-Pool Types:**
+   - **Never** call process-global `pg.types.setTypeParser(...)` in a shared Node.js process; pass `types: createAgentTypes(pg.types)` per `Pool` (`lib/pg.mjs`).
+   - **Track A (Managed PG without `CREATE ROLE`):** Use ONLY the 7 `PGC_USERSET` startup parameters (never `temp_file_limit`, which is `PGC_SUSET` and triggers `FATAL 42501`), or `SET LOCAL` inside `BEGIN TRANSACTION READ ONLY` behind PgBouncer, and isolate `agent_auth`/`agent_audit` in a separate auth DB.
+   - **Track B (Dedicated PG):** Apply `CREATE ROLE`, column-level `GRANT SELECT (...)`, `security_invoker = true, security_barrier = true` views, `FORCE ROW LEVEL SECURITY` **paired with a permissive `FOR ALL` policy for the existing app owner role**, `AFTER UPDATE OR DELETE` `LISTEN/NOTIFY` key invalidation trigger, and 32-byte hash-chained `agent_audit.access_log`.
+7. **Indirect Prompt-Injection Hygiene:** Exclude untrusted free-text notes by default; when explicitly opted in, strip invisible Unicode Tags (`U+E0000`–`U+E007F`), BiDi/Format (`\p{Cf}`), and control characters, then apply Spotlighting framing (`lib/scrubber.mjs`).
+
+## Standard Workflow
+
+1. **Discover CLI schema:**
+   ```bash
+   node bin/agent-cli-kit.mjs schema
+   ```
+2. **Audit an existing CLI/API/SQL repo against all 24 controls (`C01`–`C24`):**
+   ```bash
+   node bin/agent-cli-kit.mjs audit --project <target-dir> --fail-on-finding
+   ```
+3. **Scaffold a clean starter project (passes 24/24 controls):**
+   ```bash
+   node bin/agent-cli-kit.mjs scaffold --out <dir> --vendor agk --host api.example.com --resources work-orders,inventory
+   ```
+4. **Generate PostgreSQL DDL (`a` = managed PG `PGC_USERSET`, `b` = dedicated PG full DDL):**
+   ```bash
+   node bin/agent-cli-kit.mjs pg-sql --track a --schema app --table work_orders --view v1_work_orders
+   node bin/agent-cli-kit.mjs pg-sql --track b --schema app --table work_orders --view v1_work_orders --app-role app_owner --agent-role agent_ro
+   ```
+5. **Mint / verify keys & emit Gitleaks rule (always pass sensitive inputs via `--params-file` or `--params-stdin`, never CLI flags):**
+   ```bash
+   node bin/agent-cli-kit.mjs key mint --vendor agk --env live
+   node bin/agent-cli-kit.mjs key gitleaks --vendor agk
+   ```
+
+## Windows PowerShell 5.1 Safety
+
+- Always pass structured or sensitive JSON inputs via `--params-file <path>` or `--params-stdin` instead of inline quoted JSON strings.
+- Never embed raw backticks or unescaped double quotes in PowerShell commands.
+- `agent-cli-kit` always writes BOM-free UTF-8 JSON to `stdout`.
+
+## Honest Scope Limits
+
+- Static audit (`C01`–`C24`) checks source text only and prints `scanned_files`, `skipped_files`, and `skipped` reasons. Always complement static checks with live PostgreSQL role tests, Ingress `Authorization` header pass-through checks, and `EXPLAIN ANALYZE` index verification.

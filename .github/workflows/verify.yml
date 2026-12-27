@@ -1,0 +1,49 @@
+name: Verify Agent CLI Kit
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Tests & Parity (${{ matrix.os }} · Node ${{ matrix.node }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            node: "22.16.0"
+          - os: ubuntu-latest
+            node: "24"
+          - os: windows-latest
+            node: "24"
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ matrix.node }}
+
+      - name: Run anti-silent-skip test manifest
+        run: npm run check:manifest
+
+      - name: Run doc-code parity and privacy hygiene gate
+        run: npm run check:parity
+
+      - name: Verify CLI doctor
+        run: node bin/agent-cli-kit.mjs doctor
+
+      - name: Verify CLI schema introspection
+        run: node bin/agent-cli-kit.mjs schema
+
+      - name: Audit clean fixture (must exit 0 with 0 findings)
+        run: node bin/agent-cli-kit.mjs audit --project examples/good-service --fail-on-finding

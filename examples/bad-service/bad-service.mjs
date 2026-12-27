@@ -1,0 +1,53 @@
+// Intentionally defective fixture exercising static controls C01-C07, C09-C15, C19-C24.
+// DO NOT copy any pattern from this file into production code.
+import crypto from 'node:crypto';
+import readline from 'node:readline';
+
+export function badCli(argv, app) {
+  if (argv.includes('--api-key')) { // C01
+    return argv[argv.indexOf('--api-key') + 1];
+  }
+  switch (argv[0]) {
+    case 'sql': // C02
+      return 'raw';
+    default:
+      break;
+  }
+  if (argv.includes('--all')) { // C03
+    return 'unbounded';
+  }
+  const rl = readline.createInterface({ input: process.stdin, output: process.stdout }); // C04
+  rl.question('Confirm? ', () => rl.close());
+  app.post('/v1/agent/ro/orders', () => {}); // C02
+}
+
+export function badAuthAndFetch(req, res, db, row, expectedHash, rawToken, pg, Pool) {
+  const tokenHash = crypto.createHash('sha256').update(rawToken).digest('hex'); // C05
+  if (tokenHash === row.key_digest) { // C06
+    console.log(req.headers.authorization); // C23
+  }
+  const sql = `SELECT * FROM api_keys WHERE token = '${req.headers.authorization}' OFFSET ${req.query.offset}`; // C07, C03
+  db.query(sql);
+
+  if (!req.authorized) { return res.status(200).json([]); } // C22
+
+  // Key mint without Cache-Control: no-store (C09)
+  if (req.url === '/keys/issue') {
+    res.json({ token: 'minted' });
+  }
+
+  // Plaintext remote HTTP (C10), query token (C11), redirect: 'follow' (C12), TLS disabled (C13)
+  const badUrl = 'http://api.example.org/v1/orders?api_key=demo'; // C10, C11
+  fetch(badUrl, { redirect: 'follow' }); // C12
+  const tlsOpts = { rejectUnauthorized: false }; // C13
+
+  // Global pg.types mutation (C14), PGC_SUSET temp_file_limit in Pool options (C15), missing timeout/RO (C19)
+  pg.types.setTypeParser(1184, (v) => v); // C14
+  const badPool = new Pool({ options: '-c temp_file_limit=32MB' }); // C15, C19
+
+  // Unsigned Base64 cursor (C20), legacy RateLimit r=/t= & 429 missing Retry-After (C21), raw untrusted note (C24)
+  const next_cursor = Buffer.from(JSON.stringify({ id: 1 })).toString('base64'); // C20
+  res.setHeader('RateLimit', '"default";r=10;t=60'); // C21
+  res.writeHead(429, { 'Content-Type': 'application/json' }); // C21
+  return { tlsOpts, badPool, next_cursor, operator_note: row.operator_note }; // C24
+}

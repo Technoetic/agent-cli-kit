@@ -1,0 +1,53 @@
+// Clean reference agent CLI + API + DB module (passes all 24 controls C01-C24).
+import crypto from 'node:crypto';
+import { createAgentTypes, buildTrackAPoolOptions } from '../../lib/pg.mjs';
+import { signCursor, verifyCursor, hashFilterParams } from '../../lib/cursor.mjs';
+import { buildRateLimitHeaders } from '../../lib/ratelimit.mjs';
+import { redactSecrets, spotlightUntrustedData } from '../../lib/scrubber.mjs';
+import { createProblemDetails, PROBLEM_CONTENT_TYPE } from '../../lib/errors.mjs';
+
+export function createPoolConfig(pgTypes) {
+  return {
+    max: 5,
+    types: createAgentTypes(pgTypes),
+    options: buildTrackAPoolOptions(),
+  };
+}
+
+export function verifyDigest(actualBuf, expectedBuf) {
+  return actualBuf.length === expectedBuf.length && crypto.timingSafeEqual(actualBuf, expectedBuf);
+}
+
+export async function fetchRemote(url, bearerHeader) {
+  return fetch(url, {
+    method: 'GET',
+    redirect: 'error',
+    headers: { Authorization: bearerHeader, Accept: 'application/json' },
+  });
+}
+
+export function respondAuthDenied(res) {
+  res.writeHead(401, { 'Content-Type': PROBLEM_CONTENT_TYPE, 'Cache-Control': 'no-store' });
+  res.end(JSON.stringify(createProblemDetails({ status: 401, errorCode: 'INVALID_TOKEN', title: 'Authentication failed' })));
+}
+
+export function respondRateLimited(res) {
+  const headers = buildRateLimitHeaders({ policyName: 'agk-ro', quota: 60, remaining: 0, windowSec: 60, retryAfterSec: 15 });
+  res.writeHead(429, { 'Content-Type': PROBLEM_CONTENT_TYPE, 'Cache-Control': 'no-store', ...headers });
+  res.end(JSON.stringify(createProblemDetails({ status: 429, errorCode: 'QUOTA_EXCEEDED', title: 'Rate limit exceeded', retryable: true, retryAfterSec: 15 })));
+}
+
+export function issueNewKey(res, payload) {
+  res.writeHead(201, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+  res.end(JSON.stringify(payload));
+}
+
+export function formatOptInNote(raw) {
+  return spotlightUntrustedData(raw, { label: 'NOTE_DATA' }).text;
+}
+
+export function logSafe(logger, event) {
+  logger.info(redactSecrets(JSON.stringify(event)).text);
+}
+
+export { signCursor, verifyCursor, hashFilterParams };

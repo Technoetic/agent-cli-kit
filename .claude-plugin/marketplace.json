@@ -1,0 +1,15 @@
+{
+  "name": "agent-cli-kit-local",
+  "description": "Zero-dependency toolkit and plugin for AI agent read-only remote-query CLIs, 70-byte API keys, Tier-1 credential proxies, PostgreSQL Track A/B isolation, and 24-control auditing.",
+  "owner": {
+    "name": "Technoetic"
+  },
+  "plugins": [
+    {
+      "name": "agent-cli-kit",
+      "source": "./",
+      "description": "Design, scaffold, run, and audit read-only remote-query CLIs and 70-byte CRC32/HMAC API keys for AI agents (24 static controls).",
+      "version": "0.1.0"
+    }
+  ]
+}
