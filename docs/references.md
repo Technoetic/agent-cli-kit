@@ -43,3 +43,15 @@ All design decisions in `agent-cli-kit` trace back to primary specifications, se
 27. **Zylos Research (2026-12-17)** — *Credential-Injecting Egress Proxies for Sandboxed AI Agents*: https://zylos.ai/research/2026-12-17-credential-injecting-egress-proxies-sandboxed-ai-agents/
 28. **CVE-2026-42208** (LiteLLM Proxy `1.81.16..<1.83.7` Pre-Auth SQLi in `Authorization: Bearer`): https://www.cve.org/CVERecord?id=CVE-2026-42208
 29. **CVE-2026-109561** (Goose `1.28.0..<1.44.0` Persisted Read-Only Annotation Approval Bypass): https://www.cve.org/CVERecord?id=CVE-2026-109561
+
+## References absorbed in v0.2.0
+
+- Debenedetti et al., *Defeating Prompt Injections by Design (CaMeL)* (2025): https://arxiv.org/abs/2503.18813 — separate data from execution authority; no claim that the toolkit implements the whole CaMeL system.
+- Debenedetti et al., *AgentDojo* (NeurIPS 2024): https://arxiv.org/abs/2406.13352 and https://github.com/ethz-spylab/agentdojo — positive and negative policy controls; no external-model benchmark run.
+- Pickle Credential Enclave: https://github.com/pickle-com/credential-enclave — separation of credentials from execution; no enclave dependency.
+- pgTAP: https://github.com/theory/pgtap — independent PostgreSQL privilege tests; toolkit uses psql fixture rather than importing pgTAP.
+- GitHub CLI output formats: https://cli.github.com/manual/gh_help_formatting ; Stripe CLI command generation: https://github.com/stripe/stripe-cli/blob/master/ARCHITECTURE.md — structured machine-readable output and bounded pages.
+- fast-check: https://github.com/dubzzz/fast-check — property-based edge-case testing methodology; no runtime dependency.
+- Semgrep rules: https://github.com/semgrep/semgrep-rules ; Schemathesis: https://github.com/schemathesis/schemathesis — scoped findings and contract counterexamples; no external analyzer execution.
+- Torres-Arias et al., *in-toto: Providing farm-to-table guarantees for bits and bytes* (USENIX Security 2019): https://www.usenix.org/conference/usenixsecurity19/presentation/torres-arias — exact build provenance evidence. GitHub signed attestation is separate from operational security guarantees.
+- Reference Atlas: https://technoetic.github.io/reference-atlas/ — catalog snapshot 2026-12-27, 1,050 sources and 1,985 citations, used for candidate selection.

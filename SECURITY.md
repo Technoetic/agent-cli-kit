@@ -4,7 +4,7 @@
 
 | Version | Supported |
 |---|---|
-| `0.1.x` | Yes |
+| `0.2.x` | Yes |
 
 ## Reporting a Vulnerability
 
@@ -16,6 +16,6 @@ Do **not** open a public GitHub issue for suspected vulnerabilities in key gener
 ## Scope & Honest Security Boundaries
 
 - **Key checksum (`CRC32`)** is an offline typo/transposition filter and secret-scanner false-positive guard, **never** a cryptographic MAC. Authentication always requires server-side peppered `HMAC-SHA256` with `crypto.timingSafeEqual`.
-- **Static auditor (`agent-cli-kit audit`)** inspects JavaScript/TypeScript/SQL/config source text against 24 defined controls (`C01`–`C24`). Passing static checks does not replace runtime penetration testing, live database privilege tests, or ingress header verification.
+- **Static auditor (`agent-cli-kit audit`)** inspects JavaScript/TypeScript/SQL/config source text against 24 defined controls (`C01`–`C24`). Unmeasured controls and incomplete scan coverage are reported separately; absence of findings does not replace runtime penetration testing, live database privilege tests, or ingress header verification.
 - **Managed PostgreSQL Track A (`PGC_USERSET` session options)** relies on application integrity when `CREATE ROLE` is unavailable on a managed DB plan; promote to Track B (`CREATE ROLE`, column-level `GRANT SELECT`, `FORCE ROW LEVEL SECURITY`) whenever dedicated or role-capable PostgreSQL is available.
-- **No external runtime dependencies:** `agent-cli-kit` uses only Node.js built-in modules (`>=22.16.0`) and never transmits user keys, queries, or source files over the network.
+- **No external runtime dependencies:** `agent-cli-kit` uses only Node.js built-in modules (`>=22.16.0`) and makes network requests only for the explicit remote-query/credential-proxy operations; audit itself is local. The proxy must run outside the agent sandbox with OS-enforced access boundaries. The credential is injected only at the authorized upstream; literal redaction is not a guarantee against arbitrary encoding or a malicious upstream.

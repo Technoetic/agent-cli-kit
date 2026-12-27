@@ -13,11 +13,11 @@ Use `agent-cli-kit` whenever a user asks to design, scaffold, harden, or audit a
 2. **Zero Secrets in Sandbox (Tier-1 Proxy First):** Prefer a host-side credential-injecting proxy (`lib/proxy.mjs`) over UDS, Windows Named Pipe (`\\.\pipe\...`), or loopback so the agent process, env, and files hold `0 B` of raw key material.
 3. **70-Byte Fixed-Width Key Format:** Use `<3B-vendor>_ro_(live|test)_<8B-Crockford-Base32-keyId>_<43B-Base62-secret><6B-Base62-CRC32>` (`lib/key.mjs`). Reject typos/transpositions with `0` DB queries via CRC32, look up by `key_id` PK in O(1) (even across pepper rotation), verify peppered `HMAC-SHA256` with `crypto.timingSafeEqual`, enforce `expires_at NOT NULL`, and emit `Cache-Control: no-store`.
 4. **RFC 10095 & RFC 9700 Transport Discipline:** Block plaintext `http://` (except explicit local dev opt-in), forbid query-string tokens (`?api_key=` / `?token=`), disable automatic redirects (`redirect: 'error'` / `'manual'`), and verify Ingress `Authorization: Bearer` pass-through before production deployment.
-5. **Context-Window & Pagination Safety:** Default to concise 7-field projections, enforce byte/row caps at complete JSON row boundaries (never silent truncation), and sign Keyset cursors with `HMAC-SHA256` bound to `key_id`, `route`, `filter_hash`, `snapshot_cutoff_utc`, and `exp` (`lib/cursor.mjs`).
+5. **Context-Window & Pagination Safety:** Default to concise six-field projections, enforce byte/row caps at complete JSON row boundaries (never silent truncation), use terminal NDJSON metadata and never treat a bounded page as complete, and sign v2 Keyset cursors with `HMAC-SHA256` bound to `key_id`, `route`, `filter_hash`, `snapshot_cutoff_utc`, and `exp` (`lib/cursor.mjs`).
 6. **PostgreSQL Track A vs Track B & Per-Pool Types:**
    - **Never** call process-global `pg.types.setTypeParser(...)` in a shared Node.js process; pass `types: createAgentTypes(pg.types)` per `Pool` (`lib/pg.mjs`).
    - **Track A (Managed PG without `CREATE ROLE`):** Use ONLY the 7 `PGC_USERSET` startup parameters (never `temp_file_limit`, which is `PGC_SUSET` and triggers `FATAL 42501`), or `SET LOCAL` inside `BEGIN TRANSACTION READ ONLY` behind PgBouncer, and isolate `agent_auth`/`agent_audit` in a separate auth DB.
-   - **Track B (Dedicated PG):** Apply `CREATE ROLE`, column-level `GRANT SELECT (...)`, `security_invoker = true, security_barrier = true` views, `FORCE ROW LEVEL SECURITY` **paired with a permissive `FOR ALL` policy for the existing app owner role**, `AFTER UPDATE OR DELETE` `LISTEN/NOTIFY` key invalidation trigger, and 32-byte hash-chained `agent_audit.access_log`.
+   - **Track B (Dedicated PG):** Apply `CREATE ROLE`, column-level `GRANT SELECT (...)`, `security_invoker = true, security_barrier = true` views, `FORCE ROW LEVEL SECURITY` **paired with a permissive `FOR ALL` policy for the existing app owner role and restrictive scope policy tied to authenticated session_user through an administrator-controlled mapping**, `AFTER UPDATE OR DELETE` `LISTEN/NOTIFY` key invalidation trigger, and 32-byte hash-chained `agent_audit.access_log`.
 7. **Indirect Prompt-Injection Hygiene:** Exclude untrusted free-text notes by default; when explicitly opted in, strip invisible Unicode Tags (`U+E0000`–`U+E007F`), BiDi/Format (`\p{Cf}`), and control characters, then apply Spotlighting framing (`lib/scrubber.mjs`).
 
 ## Standard Workflow
@@ -30,7 +30,7 @@ Use `agent-cli-kit` whenever a user asks to design, scaffold, harden, or audit a
    ```bash
    node bin/agent-cli-kit.mjs audit --project <target-dir> --fail-on-finding
    ```
-3. **Scaffold a clean starter project (passes 24/24 controls):**
+3. **Scaffold a bounded starter project (verify scoped controls; unmeasured is not pass):**
    ```bash
    node bin/agent-cli-kit.mjs scaffold --out <dir> --vendor agk --host api.example.com --resources work-orders,inventory
    ```
@@ -53,4 +53,4 @@ Use `agent-cli-kit` whenever a user asks to design, scaffold, harden, or audit a
 
 ## Honest Scope Limits
 
-- Static audit (`C01`–`C24`) checks source text only and prints `scanned_files`, `skipped_files`, and `skipped` reasons. Always complement static checks with live PostgreSQL role tests, Ingress `Authorization` header pass-through checks, and `EXPLAIN ANALYZE` index verification.
+- Static audit (`C01`–`C24`) checks source text only and prints `scanned_files`, `skipped_files`, per-control evidence and incomplete reasons. Use `--fail-on-incomplete` when the task requires measured scope. Always complement static checks with live PostgreSQL role tests, Ingress `Authorization` header pass-through checks, and `EXPLAIN ANALYZE` index verification.

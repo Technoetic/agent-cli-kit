@@ -6,7 +6,7 @@ AI agents branch retry decisions deterministically on the shell exit code (`$?` 
 
 | Exit Code | Constant | Corresponding HTTP | `retryable` | Agent Behavior |
 |---|---|---|---|---|
-| `0` | `OK` | `200` | `false` | Parse UTF-8 JSON `stdout`; check `meta.has_more` before aggregating |
+| `0` | `OK` | `200` | `false` | Parse UTF-8 JSON `stdout`; inspect `truncated` and `next_cursor` before aggregating |
 | `64` | `USAGE` | Local validation | `false` | Unknown flag, extra positional arg, forbidden `--api-key`/`--token`, unsafe ID chars → inspect `schema` and correct command |
 | `65` | `DATAERR` | `400` / `404` / `413` / `422` | `false` | Disallowed field, tampered/expired cursor, invalid key checksum, oversized response → narrow filters or apply `fix` |
 | `69` | `UNAVAILABLE` | `503` (sustained) / TLS error | Conditional | Remote service unavailable or TLS verification failed → escalate |
@@ -29,3 +29,7 @@ AI agents branch retry decisions deterministically on the shell exit code (`$?` 
   "exit_code": 64
 }
 ```
+
+## Audit evidence gate
+
+With `audit --fail-on-finding --fail-on-incomplete`, observed findings return 65; incomplete evidence returns 75; complete scope without findings returns 0. Audit reports (rather than RFC 9457 problem details) remain available on stdout. The default report-only command never certifies runtime compliance.

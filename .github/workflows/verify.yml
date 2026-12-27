@@ -47,3 +47,47 @@ jobs:
 
       - name: Audit clean fixture (must exit 0 with 0 findings)
         run: node bin/agent-cli-kit.mjs audit --project examples/good-service --fail-on-finding
+
+  postgres:
+    name: Generated DDL (PostgreSQL ${{ matrix.pg }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - pg: "17"
+            image: postgres:17@sha256:00bac32e99d4924150fa2a55aa5ae7ef0cea493b04f9484af55219ca20152a57
+          - pg: "18"
+            image: postgres:18@sha256:6ffe8a1f493d046f17c6ba72238347d9b9c63bf90d1dd385ecee394942eaf8bc
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: ${{ matrix.image }}
+        env:
+          POSTGRES_DB: app_db
+          POSTGRES_PASSWORD: fixture-only-not-production
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd "pg_isready -U postgres -d app_db"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+      - name: Ensure PostgreSQL client
+        run: command -v psql || (sudo apt-get update && sudo apt-get install -y postgresql-client)
+      - name: Execute generated SQL against isolated service
+        env:
+          AGENT_CLI_KIT_PG_FIXTURE: "1"
+          PGHOST: "127.0.0.1"
+          PGPORT: ${{ job.services.postgres.ports[5432] }}
+          PGDATABASE: app_db
+          PGUSER: postgres
+          PGPASSWORD: fixture-only-not-production
+        run: node scripts/verify-pg-fixture.mjs

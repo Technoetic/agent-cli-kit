@@ -133,5 +133,5 @@ if (errors.length > 0) {
 }
 
 console.log(
-  `PASS: parity OK (v${pkg.version}, 3 host manifests synced, ${AUDIT_CONTROLS.length}/24 controls, good=0 findings, bad=24/24 controls, 0 hygiene violations).`,
+  `PASS: parity OK (v${pkg.version}, 3 host manifests synced, ${AUDIT_CONTROLS.length}/24 controls, good=0 observed findings, bad=24/24 triggered controls, 0 hygiene violations).`,
 );

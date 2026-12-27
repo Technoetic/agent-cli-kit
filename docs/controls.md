@@ -1,6 +1,6 @@
 # Security & Design Controls (`C01`–`C24`)
 
-`agent-cli-kit audit --project <dir>` statically inspects JavaScript, TypeScript, SQL, JSON, TOML, and YAML files against the 24 controls below. Each finding reports `control_id`, `category`, `severity`, `file`, `line`, `snippet`, and `detail`.
+`agent-cli-kit audit --project <dir>` statically inspects JavaScript, TypeScript, SQL, JSON, TOML, and YAML files against the 24 controls below. Each finding reports `control_id`, `category`, `severity`, `file`, `line`, a redacted `snippet`, and `detail`.
 
 ## CLI Surface (`C01`–`C04`)
 
@@ -58,4 +58,4 @@
 
 ## Scope Limits
 
-Static analysis cannot verify live database role grants, PgBouncer startup-parameter allowlists, `EXPLAIN ANALYZE` index plans, or cloud ingress `Authorization: Bearer` header pass-through. Treat `0 findings` as a static gate paired with runtime verification tests.
+Static analysis cannot verify live database role grants, PgBouncer startup-parameter allowlists, `EXPLAIN ANALYZE` index plans, or cloud ingress `Authorization: Bearer` header pass-through. A zero-finding result is not compliance. Audit v2 records `control_evidence` for all 24 controls (observed_violation, no_observed_violation for examined candidate scope, or unmeasured), `incomplete`, `incomplete_reasons` and `runtime_verification: not_run`. `--fail-on-finding` exits 65; `--fail-on-incomplete` exits 75 for incomplete scope (findings take priority when both flags are set). Runtime fixture tests are independent, not part of a static result.
