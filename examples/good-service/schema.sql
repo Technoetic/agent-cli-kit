@@ -1,4 +1,4 @@
--- Clean Track B reference schema passing PostgreSQL audit controls (C05, C08, C16-C19, C27-C31); target PostgreSQL 17.2.
+-- Clean Track B reference schema passing PostgreSQL audit controls (C05, C08, C16-C19, C27-C32); target PostgreSQL 17.2.
 CREATE ROLE agk_ro LOGIN NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS CONNECTION LIMIT 5;
 ALTER ROLE agk_ro SET default_transaction_read_only = on;
 ALTER ROLE agk_ro SET statement_timeout = '3000ms';
@@ -27,3 +27,12 @@ CREATE TABLE agent_auth.api_keys (
 CREATE TRIGGER trg_agent_key_invalidate
   AFTER UPDATE OR DELETE ON agent_auth.api_keys
   FOR EACH ROW EXECUTE FUNCTION agent_auth.notify_key_revoked();
+
+CREATE OR REPLACE FUNCTION agent_api.work_order_status(p_id integer) RETURNS text
+  LANGUAGE sql
+  STABLE
+  SECURITY DEFINER
+  SET search_path = pg_catalog, pg_temp
+AS $$
+  SELECT status FROM agent_api.v1_work_orders WHERE id = p_id;
+$$;

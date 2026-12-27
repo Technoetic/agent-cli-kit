@@ -20,12 +20,13 @@ import {
 import { hashFilterParams, signCursor, verifyCursor } from '../lib/cursor.mjs';
 import { redactSecrets, scrubUntrustedText, spotlightUntrustedData } from '../lib/scrubber.mjs';
 import { buildRateLimitHeaders, parseRateLimitHeader } from '../lib/ratelimit.mjs';
-import { buildTrackAPoolOptions, generateTrackASql, generateTrackBSql } from '../lib/pg.mjs';
+import { SEARCH_PATH_AUDIT_SQL, buildTrackAPoolOptions, generateTrackASql, generateTrackBSql } from '../lib/pg.mjs';
 import { assertNoForbiddenCliFlags } from '../lib/transport.mjs';
 import { createCredentialInjectingProxy } from '../lib/proxy.mjs';
 import { AUDIT_CONTROLS, auditProject } from '../lib/audit.mjs';
 import { scaffoldAgentCliProject } from '../lib/scaffold.mjs';
 import { buildSarifReport } from '../lib/sarif.mjs';
+import { classifyToolCapabilities, signToolSnapshot, verifyToolSnapshot } from '../lib/mcp-pin.mjs';
 
 const require = createRequire(import.meta.url);
 const pkg = require('../package.json');
@@ -82,9 +83,24 @@ const COMMAND_SCHEMAS = Object.freeze({
     flags: ['--track', '--schema', '--table', '--view', '--columns', '--app-role', '--agent-role', '--tenant-column', '--db-name'],
   },
   audit: {
-    description: 'Run static 31-control security audit (C01-C31) against an agent CLI/API/SQL/plugin codebase. --format sarif emits SARIF 2.1.0 with optional baseline/suppressions.',
+    description: 'Run static 33-control security audit (C01-C33) against an agent CLI/API/SQL/plugin codebase. --format sarif emits SARIF 2.1.0 with optional baseline/suppressions.',
     usage: 'agent-cli-kit audit --project <dir> [--format json|sarif] [--baseline <sarif-file>] [--suppressions <json-file>] [--fail-on-finding] [--fail-on-incomplete]',
     flags: ['--project', '--format', '--baseline', '--suppressions', '--fail-on-finding', '--fail-on-incomplete'],
+  },
+  'mcp-pin sign': {
+    description: 'Offline: pin MCP tools/list snapshot fingerprints (JCS + SHA-256) for rug-pull detection.',
+    usage: 'agent-cli-kit mcp-pin sign --tools <tools.json> [--server <name>]',
+    flags: ['--tools', '--server'],
+  },
+  'mcp-pin verify': {
+    description: 'Offline: verify a live tools/list snapshot against a pin file (TOOL_UNPINNED / TOOL_CHANGED / TOOL_REMOVED; exit 65 on drift).',
+    usage: 'agent-cli-kit mcp-pin verify --pin <pin.json> (--tools <tools.json> | --params-stdin)',
+    flags: ['--pin', '--tools', '--params-stdin'],
+  },
+  'mcp-pin capabilities': {
+    description: 'Offline: classify tool capabilities into a closed enum and flag tools outside --allow-capability (exit 65 on over-privileged tools).',
+    usage: 'agent-cli-kit mcp-pin capabilities --tools <tools.json> [--allow-capability fs_read,network]',
+    flags: ['--tools', '--allow-capability'],
   },
   scaffold: {
     description: 'Generate a bounded starter read-only agent CLI + API + PostgreSQL Track A/B DDL + .gitleaks.toml project.',
@@ -92,9 +108,9 @@ const COMMAND_SCHEMAS = Object.freeze({
     flags: ['--out', '--vendor', '--host', '--resources', '--plugin-manifests', '--overwrite'],
   },
   proxy: {
-    description: 'Run a Tier-1 local credential-injecting HTTP proxy (reads token from AGENT_CLI_KIT_PROXY_TOKEN env; refuses CLI token flags).',
-    usage: 'agent-cli-kit proxy --target <https-url> --allow-prefix </v1/agent/ro/> [--listen 127.0.0.1:8787] [--allow-insecure-localhost]',
-    flags: ['--target', '--allow-prefix', '--listen', '--allow-insecure-localhost'],
+    description: 'Run a Tier-1 local credential-injecting HTTP proxy (reads token from AGENT_CLI_KIT_PROXY_TOKEN env; refuses CLI token flags). Opt-in: --audit-log, --ssrf-guard, --scrub-untrusted-responses, --correlation-ids; client sentinel via AGENT_CLI_KIT_PROXY_CLIENT_TOKEN.',
+    usage: 'agent-cli-kit proxy --target <https-url> --allow-prefix </v1/agent/ro/> [--listen 127.0.0.1:8787] [--allow-insecure-localhost] [--audit-log <path>] [--ssrf-guard] [--scrub-untrusted-responses] [--correlation-ids]',
+    flags: ['--target', '--allow-prefix', '--listen', '--allow-insecure-localhost', '--audit-log', '--ssrf-guard', '--scrub-untrusted-responses', '--correlation-ids'],
   },
 });
 
@@ -453,6 +469,7 @@ export async function run(argv, io = {}) {
       ok: true,
       track,
       ...(track === 'a' ? { pool_startup_options: buildTrackAPoolOptions() } : {}),
+      search_path_audit_sql: SEARCH_PATH_AUDIT_SQL,
       sql,
     });
     return EXIT_CODES.OK;
@@ -494,6 +511,60 @@ export async function run(argv, io = {}) {
     return EXIT_CODES.OK;
   }
 
+  if (cmd === 'mcp-pin') {
+    const sub = rest[0];
+    const subArgs = rest.slice(1);
+    if (!['sign', 'verify', 'capabilities'].includes(sub)) {
+      throw usageError('UNKNOWN_SUBCOMMAND', `Unknown mcp-pin subcommand "${sub || ''}"`, 'Valid mcp-pin subcommands: sign, verify, capabilities.');
+    }
+    const { flags, positionals } = parseFlags(subArgs, ['--tools', '--pin', '--server', '--allow-capability'], ['--params-stdin']);
+    if (positionals.length > 0) throw usageError('EXTRA_ARG', 'Unexpected positional argument', 'Pass snapshots via --tools <path> or --params-stdin.');
+    const readSnapshot = () => {
+      const hasFile = flags['--tools'] !== undefined;
+      if (hasFile && flags['--params-stdin']) {
+        throw usageError('PARAMS_SOURCE_REQUIRED', 'Use either --tools or --params-stdin', 'Provide exactly one tools snapshot source.');
+      }
+      if (!hasFile && !flags['--params-stdin']) {
+        throw usageError('MISSING_REQUIRED_FLAG', 'Missing --tools', 'Flag --tools <tools.json> (or --params-stdin) is required.');
+      }
+      let raw;
+      try {
+        raw = hasFile ? fs.readFileSync(flags['--tools'], 'utf8') : readStdin();
+      } catch (err) {
+        throw dataError('TOOLS_READ_FAILED', 'Could not read tools snapshot', err.message);
+      }
+      try {
+        return JSON.parse(raw.replace(/^\uFEFF/, ''));
+      } catch {
+        throw dataError('TOOLS_JSON_INVALID', 'Tools snapshot is not valid JSON', 'Input could not be parsed as valid JSON.');
+      }
+    };
+    const snapshot = readSnapshot();
+    if (sub === 'sign') {
+      const pin = signToolSnapshot(snapshot, { server: flags['--server'] ?? 'unknown' });
+      writeJson({ ok: true, ...pin });
+      return EXIT_CODES.OK;
+    }
+    if (sub === 'capabilities') {
+      const allow = flags['--allow-capability']
+        ? flags['--allow-capability'].split(',').map((s) => s.trim()).filter(Boolean)
+        : [];
+      const result = classifyToolCapabilities(snapshot, { allow });
+      writeJson(result);
+      return result.ok ? EXIT_CODES.OK : EXIT_CODES.DATAERR;
+    }
+    if (!flags['--pin']) throw usageError('MISSING_REQUIRED_FLAG', 'Missing --pin', 'Flag --pin <pin.json> is required.');
+    let pin;
+    try {
+      pin = JSON.parse(fs.readFileSync(flags['--pin'], 'utf8').replace(/^\uFEFF/, ''));
+    } catch {
+      throw dataError('PIN_READ_FAILED', 'Could not read pin file', 'Flag --pin must point to a readable JSON pin file.');
+    }
+    const result = verifyToolSnapshot(pin, snapshot);
+    writeJson(result);
+    return result.ok ? EXIT_CODES.OK : EXIT_CODES.DATAERR;
+  }
+
   if (cmd === 'scaffold') {
     const { flags, positionals } = parseFlags(rest, ['--out', '--vendor', '--host', '--resources'], ['--overwrite', '--plugin-manifests']);
     if (positionals.length > 0) throw usageError('EXTRA_ARG', 'Unexpected positional argument', 'Use --out <dir>.');
@@ -514,7 +585,11 @@ export async function run(argv, io = {}) {
   }
 
   if (cmd === 'proxy') {
-    const { flags, positionals } = parseFlags(rest, ['--target', '--allow-prefix', '--listen'], ['--allow-insecure-localhost']);
+    const { flags, positionals } = parseFlags(
+      rest,
+      ['--target', '--allow-prefix', '--listen', '--audit-log'],
+      ['--allow-insecure-localhost', '--ssrf-guard', '--scrub-untrusted-responses', '--correlation-ids'],
+    );
     if (positionals.length > 0) throw usageError('EXTRA_ARG', 'Unexpected positional argument', 'proxy takes flags only.');
     if (!flags['--target'] || !flags['--allow-prefix']) {
       throw usageError('MISSING_REQUIRED_FLAG', 'Missing --target or --allow-prefix', 'Specify --target <https-url> and --allow-prefix </path/>.');
@@ -529,11 +604,33 @@ export async function run(argv, io = {}) {
         exitCode: EXIT_CODES.CONFIG,
       }));
     }
+    let auditFd = null;
+    let onAudit = null;
+    if (flags['--audit-log']) {
+      try {
+        auditFd = fs.openSync(flags['--audit-log'], 'a', 0o600);
+      } catch (err) {
+        throw new CliError(createProblemDetails({
+          status: 500, errorCode: 'AUDIT_LOG_UNAVAILABLE', title: 'Could not open proxy audit log',
+          detail: err.message, exitCode: EXIT_CODES.CONFIG,
+        }));
+      }
+      onAudit = (event) => {
+        // Headers, bodies and query strings are never in the event; redact again before writing.
+        const line = redactSecrets(JSON.stringify(event)).text + '\n';
+        try { fs.writeSync(auditFd, line); } catch { /* logging failure must not crash the proxy */ }
+      };
+    }
     const proxy = createCredentialInjectingProxy({
       targetOrigin: flags['--target'],
       getToken: () => token,
       allowedPathPrefixes: flags['--allow-prefix'].split(',').map((s) => s.trim()).filter(Boolean),
       allowInsecureTargetLocalhost: Boolean(flags['--allow-insecure-localhost']),
+      clientToken: env.AGENT_CLI_KIT_PROXY_CLIENT_TOKEN || null,
+      onAudit,
+      scrubUntrustedResponses: Boolean(flags['--scrub-untrusted-responses']),
+      correlationIds: Boolean(flags['--correlation-ids']),
+      ssrfGuard: Boolean(flags['--ssrf-guard']),
     });
     const listenArg = flags['--listen'] || '127.0.0.1:8787';
     let listenTarget;
@@ -580,6 +677,7 @@ export async function run(argv, io = {}) {
       process.once('SIGTERM', resolve);
     });
     await proxy.close();
+    if (auditFd !== null) fs.closeSync(auditFd);
     return EXIT_CODES.OK;
   }
 

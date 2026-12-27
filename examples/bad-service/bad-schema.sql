@@ -1,4 +1,4 @@
--- Intentionally defective SQL fixture exercising controls C05, C08, C16-C19, C28-C31.
+-- Intentionally defective SQL fixture exercising controls C05, C08, C16-C19, C28-C32.
 CREATE ROLE leaky_agent LOGIN;
 
 CREATE TABLE agent_auth.api_keys (
@@ -23,3 +23,15 @@ CREATE ROLE bypass_agent LOGIN BYPASSRLS;
 ALTER TABLE app.inventory ENABLE ROW LEVEL SECURITY;
 SET statement_timeout = '0';
 SELECT id FROM app.work_orders FOR UPDATE;
+
+CREATE OR REPLACE FUNCTION app.leaky_definer() RETURNS void
+  LANGUAGE sql
+  SECURITY DEFINER
+  SET search_path = pg_catalog
+AS $$ SELECT 1; $$;
+
+CREATE OR REPLACE FUNCTION app.leaky_definer_empty() RETURNS void
+  LANGUAGE sql
+  SECURITY DEFINER
+  SET search_path = ''
+AS $$ SELECT 1; $$;

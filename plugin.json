@@ -1,8 +1,8 @@
 {
   "name": "agent-cli-kit",
   "displayName": "Agent CLI Kit",
-  "version": "0.3.0",
-  "description": "Design, scaffold, run, and audit read-only remote-query CLIs and 70-byte CRC32/HMAC API keys for AI agents (RFC 10095, RFC 9700, RFC 9457, IETF RateLimit draft-12, Tier-1 proxy, PostgreSQL Track A/B, 31 static controls).",
+  "version": "0.4.0",
+  "description": "Design, scaffold, run, and audit read-only remote-query CLIs and 70-byte CRC32/HMAC API keys for AI agents (RFC 10095, RFC 9700, RFC 9457, RFC 9421/9530, IETF RateLimit draft-12, Tier-1 proxy, MCP tool pinning, PostgreSQL Track A/B, 33 static controls).",
   "logo": "assets/logo.svg",
   "author": {
     "name": "Technoetic",
@@ -11,7 +11,7 @@
   "homepage": "https://github.com/Technoetic/agent-cli-kit",
   "repository": "https://github.com/Technoetic/agent-cli-kit",
   "suggestedPrompts": [
-    "Audit this repository with agent-cli-kit against all 31 AI agent CLI, API key, transport, and PostgreSQL controls (C01-C31).",
+    "Audit this repository with agent-cli-kit against all 33 AI agent CLI, API key, transport, PostgreSQL, and MCP supply-chain controls (C01-C33).",
     "Scaffold a read-only remote-query CLI, API middleware, Gitleaks rule, and PostgreSQL Track A/B DDL with agent-cli-kit.",
     "Design a 70-byte API key format, HMAC-signed Keyset cursor, and Tier-1 credential-injecting proxy for our service."
   ]

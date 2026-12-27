@@ -30,6 +30,21 @@ AI agents branch retry decisions deterministically on the shell exit code (`$?` 
 }
 ```
 
+## Read-result v2 failure classes (opt-in)
+
+When a generated read CLI is invoked with a v2 flag (`--freshness`, `--partial-status`, `--provenance`, `--generation`, `--job`, `--max-age-hours`), problem details add `failure_class` and preserve upstream evidence without forwarding raw body text:
+
+| `failure_class` | HTTP | Exit | Preserved fields |
+|---|---|---|---|
+| `absent` | `404` | `65` | `searched[]`, `means` |
+| `unavailable` | `503` (no `Retry-After`) | `75` | `layer`, `upstream`, `reason`, `searched[]` |
+| `busy` | `503` + `Retry-After` | `75` | `retry_after_sec`, `layer`, `upstream`, `reason` |
+| `quota_exceeded` | `429` | `75` | `bucket`, `kind`, `period`, `resets_at`, `remaining`, `quota_limit`, `request_id` |
+| `bad_parameter` | `400` | `65` | `parameter`, `got` |
+| `unauthorized` / `forbidden` | `401` / `403` | `77` | `auth.scheme`, `auth.resource_metadata` (RFC 9728, HTTPS + host allowlist) |
+
+`--freshness ... --max-age-hours` returns `FRESHNESS_EXCEEDED` (exit `75`) before any upstream data is emitted. `--partial-status` returns `PARTIAL_UPSTREAM_FAILURE` or `ALL_SOURCES_FAILED` (exit `69`) instead of `200 []`; `--allow-partial` accepts partial data with explicit `status`/`sources` metadata.
+
 ## Audit evidence gate
 
 With `audit --fail-on-finding --fail-on-incomplete`, observed findings return 65; incomplete evidence returns 75; complete scope without findings returns 0. Audit reports (rather than RFC 9457 problem details) remain available on stdout. The default report-only command never certifies runtime compliance.
