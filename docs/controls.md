@@ -1,6 +1,6 @@
-# Security & Design Controls (`C01`–`C24`)
+# Security & Design Controls (`C01`–`C31`)
 
-`agent-cli-kit audit --project <dir>` statically inspects JavaScript, TypeScript, SQL, JSON, TOML, and YAML files against the 24 controls below. Each finding reports `control_id`, `category`, `severity`, `file`, `line`, a redacted `snippet`, and `detail`.
+`agent-cli-kit audit --project <dir>` statically inspects JavaScript, TypeScript, SQL, JSON, TOML, and YAML files against the 31 controls below. Each finding reports `control_id`, `category`, `severity`, `file`, `line`, a redacted `snippet`, and `detail`.
 
 ## CLI Surface (`C01`–`C04`)
 
@@ -56,6 +56,31 @@
 | `C23` | `critical` | Never log unredacted `Authorization` headers, raw API keys, or unredacted `req.headers` | OWASP Logging & Secrets |
 | `C24` | `medium` | Exclude untrusted free-text note/remark columns by default, or scrub invisible Unicode/BiDi chars and apply Spotlighting framing | OWASP Agentic `ASI01`, Hines et al. (`arXiv:2403.14720`) |
 
+## Agent Plugins & Skills Packaging (`C25`–`C26`)
+
+| ID | Severity | Control | Standard / Reference |
+|---|---|---|---|
+| `C25` | `medium` | Agent Plugins 1.0 portable `plugin.json`/`mcp.json` must satisfy the closed schema: exact `$schema`, name 1–64 lowercase/digits/single `-`/`.`, no unknown top-level fields, stdio command as one token (plugin-relative `./` path), remote URLs HTTPS (HTTP loopback only) without credentials/fragment, no `PLUGIN_ROOT`/`PLUGIN_DATA` env redefinition. A `plugin.json` without the portable `$schema` is a host-legacy manifest and is examined, not flagged | Agent Plugins 1.0.0 (spec CC BY 4.0, schemas Apache-2.0) |
+| `C26` | `medium` | Agent Skills `SKILL.md` frontmatter: `name` 1–64 lowercase/digits/single hyphens matching the parent directory, `description` 1–1024, `compatibility` ≤500, body ≤500 lines | Agent Skills specification (agentskills.io) |
+
+## PostgreSQL Version, Pooling & Read-Only Classification (`C27`–`C31`)
+
+| ID | Severity | Control | Standard / Reference |
+|---|---|---|---|
+| `C27` | `high` | Declared PostgreSQL version (`postgres:16.4`, `PG_VERSION=`, `server_version=`) must not predate the CVE-2024-10976/10978 fix for its series (17.1, 16.5, 15.9, 14.14, 13.17, 12.21); end-of-life series are flagged. Major-only pins are unmeasured, not flagged | PostgreSQL security release 2024-11-14 |
+| `C28` | `high` | No session-level `SET <param>` or `set_config(..., false)` on pooled paths: PgBouncer transaction pooling leaks session state to the next tenant. Use `SET LOCAL` / `set_config(..., true)`. `ALTER ROLE/DATABASE ... SET` is role configuration, not a finding | PgBouncer transaction pooling |
+| `C29` | `medium` | Agent roles and pools bound `lock_timeout` and `idle_in_transaction_session_timeout` in addition to C19 | PostgreSQL timeouts |
+| `C30` | `critical` | Agent roles are `NOBYPASSRLS`; every `ENABLE ROW LEVEL SECURITY` table also has `FORCE ROW LEVEL SECURITY` so the owner is inside the policy | PostgreSQL Row Security Policies |
+| `C31` | `high` | Read-only surfaces contain no locking `SELECT ... FOR UPDATE/SHARE`, CTE-embedded `INSERT/UPDATE/DELETE`, or `COPY` (write-class statements) | Pgpool-II query classification |
+
+SARIF output (`audit --format sarif`) renders the same findings as SARIF 2.1.0
+with sha256 `partialFingerprints` (rule + relative file + detail + occurrence,
+never source text or line number). `--baseline <sarif>` marks results
+`unchanged`/`new`/`absent`; `--suppressions <json>` accepts external
+suppressions only with a justification and a future `expiresAt` — expired
+suppressions stop suppressing and are reported. Default JSON output is
+unchanged.
+
 ## Scope Limits
 
-Static analysis cannot verify live database role grants, PgBouncer startup-parameter allowlists, `EXPLAIN ANALYZE` index plans, or cloud ingress `Authorization: Bearer` header pass-through. A zero-finding result is not compliance. Audit v2 records `control_evidence` for all 24 controls (observed_violation, no_observed_violation for examined candidate scope, or unmeasured), `incomplete`, `incomplete_reasons` and `runtime_verification: not_run`. `--fail-on-finding` exits 65; `--fail-on-incomplete` exits 75 for incomplete scope (findings take priority when both flags are set). Runtime fixture tests are independent, not part of a static result.
+Static analysis cannot verify live database role grants, PgBouncer startup-parameter allowlists, `EXPLAIN ANALYZE` index plans, or cloud ingress `Authorization: Bearer` header pass-through. A zero-finding result is not compliance. Audit v2 records `control_evidence` for all 31 controls (observed_violation, no_observed_violation for examined candidate scope, or unmeasured), `incomplete`, `incomplete_reasons` and `runtime_verification: not_run`. `--fail-on-finding` exits 65; `--fail-on-incomplete` exits 75 for incomplete scope (findings take priority when both flags are set). Runtime fixture tests are independent, not part of a static result.

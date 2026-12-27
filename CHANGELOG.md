@@ -2,6 +2,15 @@
 
 All notable changes to `agent-cli-kit` are documented in this file.
 
+## [0.3.0] - 2026-12-27
+
+Agent Plugins packaging, SARIF audit output, and PostgreSQL pooling/version controls. Defaults unchanged; new behavior is opt-in or additive.
+
+- **Packaging:** opt-in `scaffold --plugin-manifests` dual-emits Agent Plugins 1.0 portable manifests (`plugin.json` + `mcp.json` + `skills/`) and the Claude legacy manifest; `lib/plugin-manifest.mjs` validators encode closed-schema and Agent Skills constraints.
+- **SARIF:** opt-in `audit --format sarif` (SARIF 2.1.0) with sha256 partialFingerprints, `--baseline` unchanged/new/absent states, and `--suppressions` requiring justification + future expiry.
+- **Controls C25-C31:** manifest/SKILL.md constraints, PostgreSQL CVE-2024-10976/10978 version floor, session `SET` pooling leaks, lock/idle timeout bounds, `BYPASSRLS`/missing `FORCE RLS`, locking SELECT/CTE-DML/COPY classification. Track B `agent_role_scopes` gains `FORCE ROW LEVEL SECURITY` + app-owner policy.
+- **Verification:** good fixture 0 findings, bad fixture 31/31 controls triggered, scaffold with plugin manifests audits clean. See `docs/releases/v0.3.0.md` for measured scope and limits.
+
 ## [0.2.0] - 2026-12-27
 
 Security boundaries, bounded AI-agent CLI result contracts, and measured static-audit evidence. The 70-byte CLI key layout, zero runtime dependencies, and read-only intent are unchanged.

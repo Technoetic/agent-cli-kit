@@ -1,4 +1,4 @@
-// Clean reference agent CLI + API + DB module (passes all 24 controls C01-C24).
+// Clean reference agent CLI + API + DB module (passes the audited controls with 0 findings).
 import crypto from 'node:crypto';
 import { createAgentTypes, buildTrackAPoolOptions } from '../../lib/pg.mjs';
 import { signCursor, verifyCursor, hashFilterParams } from '../../lib/cursor.mjs';

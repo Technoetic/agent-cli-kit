@@ -52,7 +52,7 @@ check(!pkg.dependencies || Object.keys(pkg.dependencies).length === 0, 'package.
 
 // 2. Control parity (lib/audit.mjs <-> docs/controls.md)
 const controlsDoc = fs.readFileSync(path.join(root, 'docs/controls.md'), 'utf8');
-check(AUDIT_CONTROLS.length === 24, `Expected 24 audit controls, got ${AUDIT_CONTROLS.length}`);
+check(AUDIT_CONTROLS.length === 31, `Expected 31 audit controls, got ${AUDIT_CONTROLS.length}`);
 for (const c of AUDIT_CONTROLS) {
   check(controlsDoc.includes(`\`${c.id}\``), `docs/controls.md missing control ${c.id}`);
 }
@@ -133,5 +133,5 @@ if (errors.length > 0) {
 }
 
 console.log(
-  `PASS: parity OK (v${pkg.version}, 3 host manifests synced, ${AUDIT_CONTROLS.length}/24 controls, good=0 observed findings, bad=24/24 triggered controls, 0 hygiene violations).`,
+  `PASS: parity OK (v${pkg.version}, 3 host manifests synced, ${AUDIT_CONTROLS.length}/31 controls, good=0 observed findings, bad=31/31 triggered controls, 0 hygiene violations).`,
 );

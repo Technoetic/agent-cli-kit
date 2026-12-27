@@ -25,6 +25,7 @@ import { assertNoForbiddenCliFlags } from '../lib/transport.mjs';
 import { createCredentialInjectingProxy } from '../lib/proxy.mjs';
 import { AUDIT_CONTROLS, auditProject } from '../lib/audit.mjs';
 import { scaffoldAgentCliProject } from '../lib/scaffold.mjs';
+import { buildSarifReport } from '../lib/sarif.mjs';
 
 const require = createRequire(import.meta.url);
 const pkg = require('../package.json');
@@ -81,14 +82,14 @@ const COMMAND_SCHEMAS = Object.freeze({
     flags: ['--track', '--schema', '--table', '--view', '--columns', '--app-role', '--agent-role', '--tenant-column', '--db-name'],
   },
   audit: {
-    description: 'Run static 24-control security audit (C01-C24) against an agent CLI/API/SQL codebase.',
-    usage: 'agent-cli-kit audit --project <dir> [--fail-on-finding] [--fail-on-incomplete]',
-    flags: ['--project', '--fail-on-finding', '--fail-on-incomplete'],
+    description: 'Run static 31-control security audit (C01-C31) against an agent CLI/API/SQL/plugin codebase. --format sarif emits SARIF 2.1.0 with optional baseline/suppressions.',
+    usage: 'agent-cli-kit audit --project <dir> [--format json|sarif] [--baseline <sarif-file>] [--suppressions <json-file>] [--fail-on-finding] [--fail-on-incomplete]',
+    flags: ['--project', '--format', '--baseline', '--suppressions', '--fail-on-finding', '--fail-on-incomplete'],
   },
   scaffold: {
     description: 'Generate a bounded starter read-only agent CLI + API + PostgreSQL Track A/B DDL + .gitleaks.toml project.',
-    usage: 'agent-cli-kit scaffold --out <dir> [--vendor agk] [--host api.example.com] [--resources work-orders,inventory] [--overwrite]',
-    flags: ['--out', '--vendor', '--host', '--resources', '--overwrite'],
+    usage: 'agent-cli-kit scaffold --out <dir> [--vendor agk] [--host api.example.com] [--resources work-orders,inventory] [--plugin-manifests] [--overwrite]',
+    flags: ['--out', '--vendor', '--host', '--resources', '--plugin-manifests', '--overwrite'],
   },
   proxy: {
     description: 'Run a Tier-1 local credential-injecting HTTP proxy (reads token from AGENT_CLI_KIT_PROXY_TOKEN env; refuses CLI token flags).',
@@ -458,11 +459,34 @@ export async function run(argv, io = {}) {
   }
 
   if (cmd === 'audit') {
-    const { flags, positionals } = parseFlags(rest, ['--project'], ['--fail-on-finding', '--fail-on-incomplete']);
+    const { flags, positionals } = parseFlags(rest, ['--project', '--format', '--baseline', '--suppressions'], ['--fail-on-finding', '--fail-on-incomplete']);
     if (positionals.length > 0) throw usageError('EXTRA_ARG', 'Unexpected positional argument', 'Use --project <dir>.');
     if (!flags['--project']) throw usageError('MISSING_REQUIRED_FLAG', 'Missing --project', 'Flag --project <dir> is required.');
+    const format = flags['--format'] ?? 'json';
+    if (!['json', 'sarif'].includes(format)) {
+      throw dataError('INVALID_AUDIT_FORMAT', 'Invalid audit format', 'Format must be "json" (default) or "sarif".');
+    }
+    if (format !== 'sarif' && (flags['--baseline'] || flags['--suppressions'])) {
+      throw usageError('SARIF_ONLY_FLAG', '--baseline/--suppressions require --format sarif', 'Baseline and suppression declarations apply to SARIF output only.');
+    }
     const report = auditProject(flags['--project']);
-    writeJson(report);
+    if (format === 'sarif') {
+      const readJsonFlag = (name) => {
+        if (!flags[name]) return null;
+        try {
+          return JSON.parse(fs.readFileSync(flags[name], 'utf8').replace(/^\uFEFF/, ''));
+        } catch {
+          throw dataError('AUDIT_INPUT_INVALID', `Could not read ${name} as JSON`, `Flag ${name} must point to a readable JSON file.`);
+        }
+      };
+      writeJson(buildSarifReport(report, {
+        baseline: readJsonFlag('--baseline'),
+        suppressions: readJsonFlag('--suppressions'),
+        version: pkg.version,
+      }));
+    } else {
+      writeJson(report);
+    }
     if (flags['--fail-on-finding'] && report.findings_count > 0) {
       return EXIT_CODES.DATAERR;
     }
@@ -471,7 +495,7 @@ export async function run(argv, io = {}) {
   }
 
   if (cmd === 'scaffold') {
-    const { flags, positionals } = parseFlags(rest, ['--out', '--vendor', '--host', '--resources'], ['--overwrite']);
+    const { flags, positionals } = parseFlags(rest, ['--out', '--vendor', '--host', '--resources'], ['--overwrite', '--plugin-manifests']);
     if (positionals.length > 0) throw usageError('EXTRA_ARG', 'Unexpected positional argument', 'Use --out <dir>.');
     if (!flags['--out']) throw usageError('MISSING_REQUIRED_FLAG', 'Missing --out', 'Flag --out <dir> is required.');
     const resources = flags['--resources']
@@ -483,6 +507,7 @@ export async function run(argv, io = {}) {
       targetHost: flags['--host'] ?? 'api.example.com',
       ...(resources ? { resources } : {}),
       overwrite: Boolean(flags['--overwrite']),
+      pluginManifests: Boolean(flags['--plugin-manifests']),
     });
     writeJson(res);
     return EXIT_CODES.OK;

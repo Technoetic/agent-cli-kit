@@ -9,22 +9,22 @@ import { scaffoldAgentCliProject } from '../lib/scaffold.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
-test('examples/good-service passes all 24 controls with 0 findings', () => {
+test('examples/good-service passes all 31 controls with 0 findings', () => {
   const report = auditProject(path.join(root, 'examples/good-service'));
   assert.equal(report.ok, true);
-  assert.equal(report.controls_total, 24);
-  assert.equal(report.scanned_files, 2);
+  assert.equal(report.controls_total, 31);
+  assert.equal(report.scanned_files, 5);
   assert.equal(report.findings_count, 0);
 });
 
-test('examples/bad-service triggers all 24/24 controls (zero dead audit rules)', () => {
+test('examples/bad-service triggers all 31/31 controls (zero dead audit rules)', () => {
   const report = auditProject(path.join(root, 'examples/bad-service'));
   assert.equal(report.ok, false);
   const missing = AUDIT_CONTROLS.map((c) => c.id).filter((id) => (report.by_control[id] || 0) < 1);
   assert.deepEqual(missing, []);
 });
 
-test('scaffolded starter project passes 24/24 audit controls with 0 findings', () => {
+test('scaffolded starter project passes audit controls with 0 findings', () => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'agk-scaffold-'));
   try {
     const res = scaffoldAgentCliProject({

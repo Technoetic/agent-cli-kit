@@ -26,13 +26,13 @@ Use `agent-cli-kit` whenever a user asks to design, scaffold, harden, or audit a
    ```bash
    node bin/agent-cli-kit.mjs schema
    ```
-2. **Audit an existing CLI/API/SQL repo against all 24 controls (`C01`–`C24`):**
+2. **Audit an existing CLI/API/SQL repo against all 31 controls (`C01`–`C31`):**
    ```bash
    node bin/agent-cli-kit.mjs audit --project <target-dir> --fail-on-finding
    ```
 3. **Scaffold a bounded starter project (verify scoped controls; unmeasured is not pass):**
    ```bash
-   node bin/agent-cli-kit.mjs scaffold --out <dir> --vendor agk --host api.example.com --resources work-orders,inventory
+   node bin/agent-cli-kit.mjs scaffold --out <dir> --vendor agk --host api.example.com --resources work-orders,inventory --plugin-manifests
    ```
 4. **Generate PostgreSQL DDL (`a` = managed PG `PGC_USERSET`, `b` = dedicated PG full DDL):**
    ```bash
@@ -53,4 +53,4 @@ Use `agent-cli-kit` whenever a user asks to design, scaffold, harden, or audit a
 
 ## Honest Scope Limits
 
-- Static audit (`C01`–`C24`) checks source text only and prints `scanned_files`, `skipped_files`, per-control evidence and incomplete reasons. Use `--fail-on-incomplete` when the task requires measured scope. Always complement static checks with live PostgreSQL role tests, Ingress `Authorization` header pass-through checks, and `EXPLAIN ANALYZE` index verification.
+- Static audit (`C01`–`C31`) checks source text only and prints `scanned_files`, `skipped_files`, per-control evidence and incomplete reasons. Use `--fail-on-incomplete` when the task requires measured scope. Always complement static checks with live PostgreSQL role tests, Ingress `Authorization` header pass-through checks, and `EXPLAIN ANALYZE` index verification.
