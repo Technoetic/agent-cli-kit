@@ -1,8 +1,8 @@
 {
   "name": "agent-cli-kit",
   "displayName": "Agent CLI Kit",
-  "version": "0.6.0",
-  "description": "Design, scaffold, run, and audit read-only remote-query CLIs and 70-byte CRC32/HMAC API keys for AI agents (RFC 10095, RFC 9700, RFC 9457, RFC 9421/9530, IETF RateLimit draft-12, Tier-1 proxy, MCP tool pinning, PostgreSQL Track A/B, 36 static controls).",
+  "version": "0.7.0",
+  "description": "Design, scaffold, run, and audit read-only remote-query CLIs and 70-byte CRC32/HMAC API keys for AI agents (RFC 10095, RFC 9700, RFC 9457, RFC 9421/9530, IETF RateLimit draft-12, Tier-1 proxy (pinned User-Agent, conditional-cache headers/304), --prefer-snapshot voice instant reply, MCP tool pinning, PostgreSQL Track A/B, 36 static controls).",
   "logo": "assets/logo.svg",
   "author": {
     "name": "Technoetic",

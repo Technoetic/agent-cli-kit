@@ -109,9 +109,9 @@ const COMMAND_SCHEMAS = Object.freeze({
     flags: ['--out', '--vendor', '--host', '--resources', '--plugin-manifests', '--overwrite'],
   },
   proxy: {
-    description: 'Run a Tier-1 local credential-injecting HTTP proxy (reads token from AGENT_CLI_KIT_PROXY_TOKEN env; refuses CLI token flags). Opt-in: --audit-log, --ssrf-guard, --scrub-untrusted-responses, --correlation-ids; client sentinel via AGENT_CLI_KIT_PROXY_CLIENT_TOKEN.',
-    usage: 'agent-cli-kit proxy --target <https-url> --allow-prefix </v1/agent/ro/> [--listen 127.0.0.1:8787] [--allow-insecure-localhost] [--audit-log <path>] [--ssrf-guard] [--scrub-untrusted-responses] [--correlation-ids]',
-    flags: ['--target', '--allow-prefix', '--listen', '--allow-insecure-localhost', '--audit-log', '--ssrf-guard', '--scrub-untrusted-responses', '--correlation-ids'],
+    description: 'Run a Tier-1 local credential-injecting HTTP proxy (reads token from AGENT_CLI_KIT_PROXY_TOKEN env; refuses CLI token flags). Opt-in: --audit-log, --ssrf-guard, --scrub-untrusted-responses, --correlation-ids, --user-agent <value>; client sentinel via AGENT_CLI_KIT_PROXY_CLIENT_TOKEN.',
+    usage: 'agent-cli-kit proxy --target <https-url> --allow-prefix </v1/agent/ro/> [--listen 127.0.0.1:8787] [--allow-insecure-localhost] [--audit-log <path>] [--ssrf-guard] [--scrub-untrusted-responses] [--correlation-ids] [--user-agent <value>]',
+    flags: ['--target', '--allow-prefix', '--listen', '--allow-insecure-localhost', '--audit-log', '--ssrf-guard', '--scrub-untrusted-responses', '--correlation-ids', '--user-agent'],
   },
 });
 
@@ -600,7 +600,7 @@ export async function run(argv, io = {}) {
   if (cmd === 'proxy') {
     const { flags, positionals } = parseFlags(
       rest,
-      ['--target', '--allow-prefix', '--listen', '--audit-log'],
+      ['--target', '--allow-prefix', '--listen', '--audit-log', '--user-agent'],
       ['--allow-insecure-localhost', '--ssrf-guard', '--scrub-untrusted-responses', '--correlation-ids'],
     );
     if (positionals.length > 0) throw usageError('EXTRA_ARG', 'Unexpected positional argument', 'proxy takes flags only.');
@@ -644,6 +644,7 @@ export async function run(argv, io = {}) {
       scrubUntrustedResponses: Boolean(flags['--scrub-untrusted-responses']),
       correlationIds: Boolean(flags['--correlation-ids']),
       ssrfGuard: Boolean(flags['--ssrf-guard']),
+      userAgent: flags['--user-agent'] ?? null,
     });
     const listenArg = flags['--listen'] || '127.0.0.1:8787';
     let listenTarget;

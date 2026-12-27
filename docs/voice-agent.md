@@ -15,17 +15,33 @@ release note state this explicitly:
 
 | Stage | Owner | Controlled by CLI? | Target |
 |---|---|---|---|
+| Process startup (Node) | runtime | **No** (fixed overhead, happens before the deadline timer) | `~50 ms` — subtract from wall-clock budgets |
 | Discovery (pick command/flags) | agent + local index | **Yes** (local index, 0 RTT) | `< 1 ms` |
 | Preflight validation (flags, types) | CLI library | **Yes** (local, before network) | `< 5 ms` |
 | CLI local I/O (snapshot read, brief format) | CLI library | **Yes** | `< 5 ms` |
-| Upstream network RTT + remote DB | external service | **No** (bounded by `--budget-ms`, then aborted) | — |
+| Upstream network RTT + remote DB | external service | **No** (skipped by `--prefer-snapshot` when a snapshot is usable; otherwise bounded by `--budget-ms`, then aborted) | — |
 | LLM inference | external model | **No** | — |
 | TTS synthesis / playback | external TTS | **No** | — |
 
 What the kit does guarantee: local stages stay within microseconds-to-milliseconds
 (measured below), a deadline fires at the configured budget even if the upstream
 ignores abort signals, and stale data is always labelled (`stale`, `ageSec`,
-`refreshRecommended`, `reason: "deadline_exceeded"`).
+`refreshRecommended`, `reason`). `--prefer-snapshot` answers from a usable local
+snapshot with **0 upstream calls** (CLI-layer instant reply), while external
+network, LLM, and TTS stages remain outside CLI control.
+
+### CLI layer vs external stages (v0.7.0)
+
+- **CLI-layer instant reply (`--prefer-snapshot`):** measured p95 `39.6 ms`
+  wall-clock including Node startup (fresh snapshot) and `39.3 ms` (stale) with
+  `0` upstream hits (N=15, slow 2,500 ms upstream).
+- **CLI-layer hard budget (`--budget-ms 250`):** measured p95 `292.6 ms`
+  wall-clock including Node startup (N=15), `stale: true` 100%.
+- **External (not controlled by the CLI):** network RTT, LLM first token, TTS
+  first audio. The mock E2E adds a labelled synthetic fast profile of 570 ms
+  (RTT 40 + LLM 350 + TTS 180) to get a turn total of `862.6 ms` p95 at
+  `--budget-ms 250`, and `609.8 ms` with `--prefer-snapshot`. End-to-end 1 s is
+  a budget design goal, not a library guarantee.
 
 ## Module: `lib/voice.mjs` (`agent-cli-kit/voice`)
 
@@ -34,7 +50,7 @@ Zero runtime dependencies; every feature is opt-in and offline-testable.
 | Export | Purpose |
 |---|---|
 | `VOICE_CONTRACT`, `COMMAND_INDEX_CONTRACT`, `VOICE_BRIEF_CONTRACT`, `VOICE_SNAPSHOT_CONTRACT` | Contract strings (`agent-cli-kit/voice/v1`, `.../command-index/v1`, `.../brief/v1`, `.../snapshot/v1`) |
-| `DEFAULT_VOICE_BUDGET_MS = 500`, `VOICE_LIMITS` | Budget `{1..60000, default 500}`, brief bytes `{256..4096, default 512}`, snapshot `256 KiB`, `freshSec 60`, `maxStaleSec 3600` |
+| `DEFAULT_VOICE_BUDGET_MS = 500`, `RECOMMENDED_VOICE_BUDGET_MS = 250`, `PROCESS_STARTUP_OVERHEAD_MS = 50`, `VOICE_LIMITS` | Budget `{1..60000, default 500, recommended 250}`, brief bytes `{256..4096, default 512}`, snapshot `256 KiB`, `freshSec 60`, `maxStaleSec 3600`. Default 500 is kept for backward compatibility; 250 is the recommended voice-turn budget because Node startup (~50 ms) precedes the deadline timer. |
 | `buildCommandIndex(input, options)` | Compact deterministic JSON index from a command array, a `COMMAND_SCHEMAS`-style map (`usage` is parsed for required/optional/switches/`one_of`/positionals/enum/int/date/list), or an existing index. Identical flag specs are hoisted into one top-level `flag_specs` map. |
 | `resolveCommandAlias(index, query)` | 0-RTT resolution: `exact` (1.0) > `alias` (0.98) > `normalized` (hyphen/underscore/space, 0.95) > `tokens` (order-independent subset/permutation, 0.63–0.90) > `typo` (edit distance 1–2 / single-token typo, 0.65–0.75). Ambiguous ties return `matched:false, reason:"ambiguous"` with ranked candidates. Misses return low-confidence `candidate` suggestions from shared/prefix/fuzzy tokens instead of guessing. Trailing flags and their values are ignored. |
 | `validateCommandArgs(index, commandQuery, argv)` | Local preflight (0 I/O): resolves aliases, rejects unknown command/flag (with closest-flag suggestion), duplicate flag, switch with value, missing value, invalid int/number/enum/date/list/string, missing required flags/`one_of` groups, positional min/max. Returns `ok:true, flags, positionals, network_calls:0` or `{ok:false, errorCode, message, suggestion, expectedFlags, ...}`. |
@@ -42,7 +58,7 @@ Zero runtime dependencies; every feature is opt-in and offline-testable.
 | `runWithBudget(task, { budgetMs, nowMs, snapshot, maxStaleSec })` | `AbortController` + timer + `Promise.race`: returns within `budgetMs` even if the task ignores `signal`. On timeout: abort, clear timer, and return a usable snapshot (`fresh`/`stale` within `maxStaleSec`) as `{ok:true, reason:"deadline_exceeded", value, stale:true, ageSec, refreshRecommended:true}` or `{ok:false, reason:"deadline_exceeded", errorCode:"DEADLINE_EXCEEDED", snapshotState, elapsedMs, budgetMs}`. |
 | `readFreshSnapshot(file, { nowMs, freshSec, maxStaleSec, maxBytes })` | Reads a bounded single-file snapshot and reports `fresh` / `stale` / `missing` / `expired` honestly (`ageSec`, `ageMs`, `storedAt`, `request`, `payload`). Expiry wins over freshness when `maxStaleSec < freshSec`. Missing reasons: `not_found`, `unreadable`, `not_a_file`, `too_large`, `invalid_json`, `invalid_shape`. |
 | `writeSnapshot(file, payload, { nowMs, request, maxBytes })` | Atomic single-file write: temp file with POSIX mode `0600` (best-effort on Windows) then `rename`; cleans up its temp file on failure; throws `RangeError` above `maxBytes` (256 KiB). |
-| `describeVoiceProfile()` | Declares the budget contract: `end_to_end_1s_guaranteed: false`, stage table, fallback fields, brief/snapshot contracts. |
+| `describeVoiceProfile()` | Declares the budget contract: `end_to_end_1s_guaranteed: false`, stage table (including `process_startup` ~50 ms), budget `{min,max,default 500,recommended 250}`, `process_startup_ms` note, `instant_reply` (`--prefer-snapshot`, 0 upstream calls, fields `stale`/`ageSec`/`refreshRecommended`/`snapshotUsed`), fallback/brief/snapshot contracts. |
 
 ### Command index example (`agent-cli-kit schema --compact`)
 
@@ -77,6 +93,7 @@ Failure briefs keep the original `sysexits` exit code and carry `reason`
 | `--max-stale-sec <n>` | Requires `--snapshot-file`. Snapshots older than `n` seconds are `expired` (default `3600`, max `604800`) and are never returned as fallback. |
 | `--voice-max-bytes <n>` | Requires `--voice`. Brief byte cap `256..4096` (default `512`). |
 | `--preflight-only` | Validates the command/flags locally and prints `{ok:true, preflight:true, contract:"agent-cli-kit/voice/preflight/v1", network_calls:0, command, options}`. Zero network calls; invalid args still exit `64`. |
+| `--prefer-snapshot` | **v0.7.0, opt-in; requires `--snapshot-file`.** When a usable snapshot exists for the exact request URL (`fresh`, or `stale` within `--max-stale-sec`), return it immediately with **0 upstream calls**: `stale: true|false`, `ageSec`, `snapshotUsed: true`, and when stale `refreshRecommended: true`, `reason: "snapshot_preferred"` (JSON metadata and brief; briefs add `snapshotUsed: true`). Missing, expired, mismatched, or option-incompatible snapshots fall through to the upstream call under `--budget-ms` (or the `--voice` default 500 ms). |
 
 `describeReadCli(resources)` adds `voice.profile` (`describeVoiceProfile()`),
 `voice.index` (`buildReadCommandIndex(resources)`), and the new option
@@ -92,14 +109,22 @@ node bin/agent-cli-kit.mjs schema --compact
 #    (use validateCommandArgs() from agent-cli-kit/voice)
 
 # 3) Warm the snapshot from a normal turn, then use the fast path in voice turns.
+#    Recommended voice budget is 250 ms (Node startup adds ~50 ms before the timer).
 my-read-cli work-orders list --fields id,status --snapshot-file ~/.cache/wo.json
-my-read-cli work-orders list --fields id,status --voice --budget-ms 500 --snapshot-file ~/.cache/wo.json
+my-read-cli work-orders list --fields id,status --voice --budget-ms 250 --snapshot-file ~/.cache/wo.json
+
+# 4) Instant reply: answer from the warm snapshot immediately with 0 upstream calls.
+my-read-cli work-orders list --fields id,status --voice --prefer-snapshot --snapshot-file ~/.cache/wo.json
 ```
 
-If the upstream answers within 500 ms the brief is fresh (`stale:false`); if it
-does not, the CLI answers from the snapshot at ~500 ms with `stale:true`,
-`ageSec`, and `refreshRecommended:true`, and the agent can say "cached, N seconds
-old" and refresh on a later turn.
+If the upstream answers within the budget the brief is fresh (`stale:false`). If it
+does not, the CLI answers from the snapshot at the budget (~50 ms + budget in
+wall-clock) with `stale:true`, `ageSec`, and `refreshRecommended:true`, and the
+agent can say "cached, N seconds old" and refresh on a later turn. With
+`--prefer-snapshot` a fresh or non-expired stale snapshot is returned immediately
+with `snapshotUsed:true` and 0 upstream calls; `refreshRecommended:true` marks
+stale data. Keep the snapshot warm (refresh every ≤ 45 s) and put the upstream
+refresh on a later turn, not inside the voice reply.
 
 ## Audit control `C36` (medium, `api`)
 
@@ -139,12 +164,36 @@ Times are real local measurements unless marked synthetic.
 | 2 | Near-miss queries returned no suggestion; budget clock ignored local prep; job-accepted/`--empty-reason`/snapshot write failure invisible in voice mode | Candidate fallback from shared tokens; deadline subtracts prep time; briefs for `accepted`, propagate `reason`, expose `snapshotWritten:false` | suggestions 4/6 → 7/7 after round 3; deadline covers whole invocation |
 | 3 | Typo/prefix near misses (`key verification`, `scafold directory`) still missed | Edit-distance-1 and 4-char common-prefix token similarity in fallback candidates | near-miss suggestions 66.7% → 100% (7/7) |
 
+### v0.7.0 mock E2E measurements (N=15, slow 2,500 ms loopback upstream, wall-clock incl. Node startup)
+
+| Mode | p50 | p95 | p99 | max | stale | upstream hits |
+|---|---|---|---|---|---|---|
+| `--prefer-snapshot` fresh snapshot | 37.7 ms | 39.6 ms | 40.1 ms | 40.3 ms | 0% (`stale:false`) | 0 |
+| `--prefer-snapshot` stale snapshot (120 s) | 37.7 ms | 39.3 ms | 40.2 ms | 40.5 ms | 100% (`refreshRecommended`) | 0 |
+| `--budget-ms 250` warm stale snapshot | 289.0 ms | 292.6 ms | 293.7 ms | 294.0 ms | 100% (`reason: deadline_exceeded`) | 15 (aborted) |
+| `--budget-ms 250` budget sweep (3.2) | 289.3 ms | 294.1 ms | 296.4 ms | 297.0 ms | 100% | 15 (aborted) |
+| `--budget-ms 500` budget sweep (3.2) | 540.5 ms | 543.5 ms | 543.7 ms | 543.8 ms | 100% | 15 (aborted) |
+
+With the labelled synthetic fast-profile external stages (RTT 40 + LLM 350 + TTS
+180 = 570 ms), `--budget-ms 250` totals 864.2 ms p95 (< 1000 ms) and
+`--prefer-snapshot` totals 609.8 ms p95; `--budget-ms 500` totals 1,113.6 ms p95
+(honest FAIL > 1000 ms). Empty cells are not applicable.
+
 ## Honest scope limits
 
 - End-to-end 1 s is not guaranteed (see the stage table). The CLI bounds only
-  its own work: local validation, the `--budget-ms` deadline, and the snapshot
-  fallback. A very small `--budget-ms` can expire before a remote answer arrives
-  even when the service is healthy.
+  its own work: local validation, the `--budget-ms` deadline, the snapshot
+  fallback, and the `--prefer-snapshot` instant reply. Node process startup
+  (~50 ms) happens before the CLI deadline timer, so wall-clock is
+  `~50 ms + --budget-ms`; a very small `--budget-ms` can expire before a remote
+  answer arrives even when the service is healthy.
+- `--prefer-snapshot` is a CLI-layer instant reply only: it returns a local
+  snapshot with 0 upstream calls. External network/DB, LLM, and TTS stages are
+  still outside the CLI's control. A snapshot older than `--max-stale-sec` is
+  `expired` and ignored; a snapshot for another request URL is never used.
+- With `--prefer-snapshot` and `--voice`, a brief that must stay ≤ 512 bytes may
+  drop low-priority metrics or optional fields (`truncated: true` marks any
+  cut).
 - Snapshots are a single local file per `--snapshot-file` path (not a shared
   cache); they are keyed to the exact request URL, so changing any query
   parameter misses the fallback. Snapshot writes are non-fatal best-effort.
