@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 356" font-size="18" font-family="-apple-system, 'Segoe UI', 'Noto Sans KR', Helvetica, Arial, 'Malgun Gothic', sans-serif">
+<!-- md-viz svg dark -->
+  <title>agent-cli-kit은 읽기 요청만 70B 키 주입과 검증을 거쳐 반환하고 쓰기·오타 키를 즉시 차단한다</title>
+  <desc>에이전트 샌드박스에는 원문 키가 0 B이다. 정상 GET 조회는 Tier-1 프록시에서 70B 키를 주입하고 HMAC-SHA256·서명 커서 검증을 거쳐 20 EA를 이십 개입니다로 반환한다. DELETE 쓰기 시도는 프록시에서 405와 종료 코드 77로 차단되고, 오타가 섞인 70B 키는 오프라인 CRC32 검사에서 DB 조회 0회와 종료 코드 65로 거부된다.</desc>
+  <rect width="640" height="356" rx="12" fill="#0d1117"/>
+
+  <!-- Column headers -->
+  <g fill="#9198a1">
+    <text x="16" y="30">에이전트 요청 (키 0 B)</text>
+    <text x="320" y="30" text-anchor="middle">프록시 · 검증 게이트</text>
+    <text x="434" y="30">결과</text>
+  </g>
+
+  <!-- Row 1: Allowed read request -->
+  <rect x="12" y="46" width="194" height="90" rx="8" fill="#172840" stroke="#4493f8" stroke-width="1.5"/>
+  <rect x="224" y="46" width="192" height="90" rx="8" fill="#151b23" stroke="#4493f8" stroke-width="1.5"/>
+  <rect x="434" y="46" width="194" height="90" rx="8" fill="#0c3019" stroke="#3fb950" stroke-width="1.5"/>
+  <path d="M206 91H220M215 86L222 91L215 96" fill="none" stroke="#4493f8" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M416 91H430M425 86L432 91L425 96" fill="none" stroke="#3fb950" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="24" y="80" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-weight="600" fill="#f0f6fc">GET /ro/stock</text>
+  <text x="24" y="112" fill="#9198a1">PART-007 조회</text>
+  <text x="236" y="80" font-weight="600" fill="#f0f6fc">70B 키 주입</text>
+  <text x="236" y="112" fill="#9198a1">HMAC · 정화</text>
+  <text x="446" y="80" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-weight="600" fill="#f0f6fc">200 · 20 EA</text>
+  <text x="446" y="112" font-weight="600" fill="#3fb950">이십 개입니다.</text>
+
+  <!-- Row 2: Blocked write method -->
+  <rect x="12" y="150" width="194" height="86" rx="8" fill="#151b23" stroke="#3d444d" stroke-width="1.5"/>
+  <rect x="224" y="150" width="192" height="86" rx="8" fill="#151b23" stroke="#3d444d" stroke-width="1.5"/>
+  <rect x="434" y="150" width="194" height="86" rx="8" fill="#392126" stroke="#f85149" stroke-width="1.5"/>
+  <path d="M206 193H220M215 188L222 193L215 198" fill="none" stroke="#767e89" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M416 193H430M425 188L432 193L425 198" fill="none" stroke="#f85149" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="24" y="184" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" fill="#9198a1">DELETE /ro/1</text>
+  <text x="24" y="214" fill="#9198a1">쓰기 시도</text>
+  <text x="236" y="184" fill="#9198a1">GET·HEAD만 허용</text>
+  <text x="236" y="214" fill="#9198a1">Tier-1 프록시</text>
+  <text x="446" y="184" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-weight="600" fill="#f85149">405 · exit 77</text>
+  <text x="446" y="214" fill="#f0f6fc">원격 전 차단</text>
+
+  <!-- Row 3: Blocked typo 70B key -->
+  <rect x="12" y="250" width="194" height="86" rx="8" fill="#151b23" stroke="#3d444d" stroke-width="1.5"/>
+  <rect x="224" y="250" width="192" height="86" rx="8" fill="#151b23" stroke="#3d444d" stroke-width="1.5"/>
+  <rect x="434" y="250" width="194" height="86" rx="8" fill="#342a13" stroke="#d29922" stroke-width="1.5"/>
+  <path d="M206 293H220M215 288L222 293L215 298" fill="none" stroke="#767e89" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M416 293H430M425 288L432 293L425 298" fill="none" stroke="#d29922" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="24" y="284" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" fill="#9198a1">agk_…19n66X</text>
+  <text x="24" y="314" fill="#9198a1">오타 1자 키</text>
+  <text x="236" y="284" fill="#9198a1">6B CRC32 검사</text>
+  <text x="236" y="314" fill="#9198a1">오프라인 0-I/O</text>
+  <text x="446" y="284" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-weight="600" fill="#d29922">exit 65 · 0 DB</text>
+  <text x="446" y="314" fill="#f0f6fc">즉시 거부</text>
+</svg>

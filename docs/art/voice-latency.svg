@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="366" viewBox="0 0 640 366" role="img" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans KR', sans-serif">
+<!-- md-viz bar light -->
+<title>상주 음성 데몬 RAM 적중은 서브프로세스보다 p95 지연이 99% 짧다</title>
+<desc>상주 음성 데몬 RAM 적중은 서브프로세스보다 p95 지연이 99% 짧다. 합성 2,500 ms 느린 업스트림 기준 로컬 p95 (ms, 짧을수록 좋음). v0.6.0 --budget-ms 500: 501.8 ms (N=15); v0.8.0 캐시 미스 (250 ms): 252.6 ms (504); v0.7.0 서브프로세스 스냅샷: 51.9 ms; v0.8.0 데몬 Fresh 적중: 0.51 ms; v0.8.0 데몬 Stale 적중: 0.34 ms</desc>
+<rect x="0.75" y="0.75" width="638.5" height="364.5" rx="12" fill="#ffffff"/>
+<text x="20" y="39.52" font-size="24" fill="#1f2328" font-weight="600">상주 음성 데몬 RAM 적중은 서브프로세스보다 p95</text>
+<text x="20" y="69.52" font-size="24" fill="#1f2328" font-weight="600">지연이 99% 짧다</text>
+<text x="20" y="94.64" font-size="18" fill="#59636e">합성 2,500 ms 느린 업스트림 기준 로컬 p95 (ms, 짧을수록 좋음)</text>
+<text x="275.84" y="134" font-size="20" fill="#1f2328" text-anchor="end">v0.6.0 --budget-ms 500</text>
+<path data-from="289.84" data-to="442.77" d="M289.84 117H438.77Q442.77 117 442.77 121V133Q442.77 137 438.77 137H289.84Z" fill="#8c959f"/>
+<text x="450.77" y="134" font-size="20" fill="#1f2328" font-weight="600">501.8 ms (N=15)</text>
+<text x="275.84" y="171" font-size="20" fill="#1f2328" text-anchor="end">v0.8.0 캐시 미스 (250 ms)</text>
+<path data-from="289.84" data-to="366.82" d="M289.84 154H362.82Q366.82 154 366.82 158V170Q366.82 174 362.82 174H289.84Z" fill="#8c959f"/>
+<text x="374.82" y="171" font-size="20" fill="#1f2328" font-weight="600">252.6 ms (504)</text>
+<text x="275.84" y="208" font-size="20" fill="#1f2328" text-anchor="end">v0.7.0 서브프로세스 스냅샷</text>
+<path data-from="289.84" data-to="305.66" d="M289.84 191H301.66Q305.66 191 305.66 195V207Q305.66 211 301.66 211H289.84Z" fill="#8c959f"/>
+<text x="313.66" y="208" font-size="20" fill="#1f2328" font-weight="600">51.9 ms</text>
+<text x="275.84" y="245" font-size="20" fill="#1f2328" text-anchor="end">v0.8.0 데몬 Fresh 적중</text>
+<path data-from="289.84" data-to="290.84" d="M289.84 228H290.34Q290.84 228 290.84 228.5V247.5Q290.84 248 290.34 248H289.84Z" fill="#0969da"/>
+<text x="298" y="245" font-size="20" fill="#1f2328" font-weight="600">0.51 ms</text>
+<text x="275.84" y="282" font-size="20" fill="#1f2328" text-anchor="end">v0.8.0 데몬 Stale 적중</text>
+<path data-from="289.84" data-to="290.84" d="M289.84 265H290.34Q290.84 265 290.84 265.5V284.5Q290.84 285 290.34 285H289.84Z" fill="#0969da"/>
+<text x="297.94" y="282" font-size="20" fill="#1f2328" font-weight="600">0.34 ms</text>
+<line x1="289.84" y1="113" x2="289.84" y2="293" stroke="#8c959f" stroke-width="1.5"/>
+<text x="20" y="321.64" font-size="18" fill="#59636e">출처: scripts/bench-voice-daemon.mjs (N=50, Node 24.24.0, Linux) ·</text>
+<text x="20" y="345.64" font-size="18" fill="#59636e">v0.6.0은 문서화 수치(N=15). 외부 RTT·LLM·TTS 제외.</text>
+</svg>
