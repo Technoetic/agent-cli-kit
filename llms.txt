@@ -3,6 +3,9 @@
 > Zero-dependency Node.js (`>=22.16.0`) toolkit and cross-host agent plugin (Claude Code, Codex, Antigravity) for designing, scaffolding, running, and auditing read-only remote-query CLIs and 70-byte CRC32/HMAC API keys for AI agents.
 
 ## Key Files
+- [Voice answer contract](docs/voice-answers.md) covers `voice answer`, `voice plan` and `voice score` with shared examples under `examples/voice/`.
+- `lib/voice-answer.mjs` and `lib/voice-session.mjs` check quantities, deadlines, interruptions and caller timing.
+- `python/agent_cli_voice.py` runs the same offline contracts on Python 3.12. `python/voice_reader.py` is an optional host-only bounded reader for one approved quantity operation.
 - `README.md`: Overview, architecture, quick start, 70B key layout, and honest scope limits
 - `skills/agent-cli-kit/SKILL.md`: Agent skill instructions and workflows
 - `bin/agent-cli-kit.mjs`: Strict JSON CLI (`schema [--compact]`, `doctor`, `key`, `cursor`, `scrub`, `ratelimit`, `pg-sql`, `audit`, `scaffold`, `proxy`, `mcp-pin`)

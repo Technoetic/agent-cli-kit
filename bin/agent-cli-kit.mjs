@@ -28,11 +28,27 @@ import { scaffoldAgentCliProject } from '../lib/scaffold.mjs';
 import { buildSarifReport } from '../lib/sarif.mjs';
 import { classifyToolCapabilities, signToolSnapshot, verifyToolSnapshot } from '../lib/mcp-pin.mjs';
 import { buildCommandIndex } from '../lib/voice.mjs';
+import { parseVoiceJson, planVoiceTurn, projectVoiceAnswer, scoreVoiceTurns, VOICE_INPUT_BYTES } from '../lib/voice-answer.mjs';
 
 const require = createRequire(import.meta.url);
 const pkg = require('../package.json');
 
 const COMMAND_SCHEMAS = Object.freeze({
+  'voice answer': {
+    description: 'Offline: select one authorized quantity from {spec,response}. Withheld values have no speech text and exit 65.',
+    usage: 'agent-cli-kit voice answer (--params-file <path> | --params-stdin)',
+    flags: ['--params-file', '--params-stdin'],
+  },
+  'voice plan': {
+    description: 'Offline: compute the available lookup time from elapsedMs since speech end. Check canStart before dispatch.',
+    usage: 'agent-cli-kit voice plan (--params-file <path> | --params-stdin)',
+    flags: ['--params-file', '--params-stdin'],
+  },
+  'voice score': {
+    description: 'Offline: score observed caller-side turns, including wrong, late and missing answers.',
+    usage: 'agent-cli-kit voice score (--params-file <path> | --params-stdin)',
+    flags: ['--params-file', '--params-stdin'],
+  },
   schema: {
     description: 'Emit machine-readable CLI command schema for progressive AI agent discovery. --compact emits one-line compact JSON; without a command it emits the compact voice command index (agent-cli-kit/voice/command-index/v1).',
     usage: 'agent-cli-kit schema [command] [--compact]',
@@ -223,6 +239,31 @@ function readParamsInput(flags, readStdin) {
   }
 }
 
+function readVoiceInput(args, io) {
+  const stdin = args.length === 1 && args[0] === '--params-stdin';
+  const file = args.length === 2 && args[0] === '--params-file' && !args[1].startsWith('--') ? args[1] : null;
+  if (!stdin && !file) throw usageError('PARAMS_SOURCE_REQUIRED', 'Invalid voice parameters', 'Use one JSON file or stdin.');
+  let fd;
+  try {
+    if (stdin && io.readStdin) return parseVoiceJson(io.readStdin());
+    fd = stdin ? 0 : fs.openSync(file, 'r');
+    const chunks = [];
+    let size = 0;
+    while (size <= VOICE_INPUT_BYTES) {
+      const chunk = Buffer.allocUnsafe(Math.min(65536, VOICE_INPUT_BYTES + 1 - size));
+      const n = fs.readSync(fd, chunk, 0, chunk.length, null);
+      if (!n) break;
+      size += n;
+      chunks.push(chunk.subarray(0, n));
+    }
+    return parseVoiceJson(Buffer.concat(chunks, size));
+  } catch {
+    throw dataError('INVALID_VOICE_INPUT', 'Invalid voice input', 'Provide bounded UTF-8 JSON with unique keys and decimal quantities as strings.');
+  } finally {
+    if (!stdin && fd !== undefined) fs.closeSync(fd);
+  }
+}
+
 function parseIntFlag(raw, name) {
   if (raw === undefined) throw usageError('MISSING_REQUIRED_FLAG', `Missing ${name}`, `Flag ${name} is required.`);
   if (!/^\d+$/.test(raw)) throw dataError('INVALID_INTEGER', `Invalid integer for ${name}`, `Expected non-negative integer, got "${raw}".`);
@@ -258,6 +299,27 @@ export async function run(argv, io = {}) {
 
   const cmd = argv[0];
   const rest = argv.slice(1);
+
+  if (cmd === 'voice') {
+    const [mode, ...args] = rest;
+    if (!['plan', 'answer', 'score'].includes(mode)) {
+      throw usageError('UNKNOWN_COMMAND', 'Unknown voice operation', 'Use voice answer, voice plan or voice score.');
+    }
+    const input = readVoiceInput(args, io);
+    let result;
+    try {
+      if (mode === 'answer') {
+        if (!input || !Object.hasOwn(input, 'response') || Object.keys(input).length !== 2) throw new TypeError();
+        result = projectVoiceAnswer(input.response, input.spec);
+      } else {
+        result = mode === 'plan' ? planVoiceTurn(input) : scoreVoiceTurns(input);
+      }
+    } catch {
+      throw dataError('INVALID_VOICE_INPUT', 'Invalid voice input', 'Check the documented input contract.');
+    }
+    writeRaw(JSON.stringify(result) + '\n');
+    return result.ok === false ? EXIT_CODES.DATAERR : EXIT_CODES.OK;
+  }
 
   if (cmd === 'schema') {
     const { flags, positionals } = parseFlags(rest, [], ['--compact']);

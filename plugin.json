@@ -1,8 +1,8 @@
 {
   "name": "agent-cli-kit",
   "displayName": "Agent CLI Kit",
-  "version": "0.8.0",
-  "description": "Design, scaffold, run, and audit read-only remote-query CLIs and 70-byte CRC32/HMAC API keys for AI agents (RFC 10095, RFC 9700, RFC 9457, RFC 9421/9530, IETF RateLimit draft-12, Tier-1 proxy (pinned User-Agent, conditional-cache headers/304), voice fast path (--prefer-snapshot, resident loopback IPC voice daemon, prewarm, 1,000 ms turn budget), MCP tool pinning, PostgreSQL Track A/B, 36 static controls).",
+  "version": "0.9.0",
+  "description": "Design and audit read-only agent CLIs with 70-byte keys, a Tier-1 proxy, MCP tool pinning, PostgreSQL isolation and 36 controls. Verify spoken quantities, track deadlines and score caller-side latency in Node.js or Python.",
   "logo": "assets/logo.svg",
   "author": {
     "name": "Technoetic",
@@ -13,6 +13,6 @@
   "suggestedPrompts": [
     "Audit this repository with agent-cli-kit against all 36 AI agent CLI, API key, transport, PostgreSQL, MCP supply-chain, and latency-budget controls (C01-C36).",
     "Scaffold a read-only remote-query CLI, API middleware, Gitleaks rule, and PostgreSQL Track A/B DDL with agent-cli-kit.",
-    "Design a 70-byte API key format, HMAC-signed Keyset cursor, and Tier-1 credential-injecting proxy for our service."
+    "Test a read-only voice lookup with synthetic data and measure how long callers wait for the correct quantity."
   ]
 }

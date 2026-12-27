@@ -1,11 +1,20 @@
 ---
 name: agent-cli-kit
-description: Design, scaffold, verify, and statically audit read-only remote-query CLIs, 70-byte CRC32/HMAC API keys, Tier-1 credential-injecting proxies, and PostgreSQL Track A/B isolation for AI agents. Use when building or reviewing an AI agent CLI, API key auth layer, or read-only remote data gateway.
+description: Design, scaffold, verify, and audit read-only agent CLIs, 70-byte keys, credential proxies and PostgreSQL isolation. Use for voice queries, spoken quantity validation, caller-side latency measurements, agent CLI design and remote read gateways.
 ---
 
 # Agent CLI Kit
 
 Use `agent-cli-kit` whenever a user asks to design, scaffold, harden, or audit a **read-only remote-query CLI**, **API key system**, **credential-injecting proxy**, or **PostgreSQL isolation layer** for AI agents.
+
+## Voice queries
+
+Read `docs/voice-answers.md` for the contract. Use the three offline fixtures before binding any live read. With Python 3.12, run `python -I -B python/agent_cli_voice.py answer --params-file examples/voice/answer.json`. With Node.js, run `node bin/agent-cli-kit.mjs voice answer --params-file examples/voice/answer.json`. Replace `answer` with `plan` or `score` in both places to test timing.
+
+- Use a resident host worker and a session for each conversation. Bind a fixed operation and the exact subject, unit, date and columns in trusted code. Keep credentials and all connection settings outside the agent.
+- Start the clock at speech end. Pass the time already spent into `begin`. Cancel on correction or interruption, stop queued audio and recheck the same accepted answer before synthesis and playback.
+- Speak only the accepted `text`. Missing rows, stale data, incomplete responses and missed deadlines carry no quantity. A row count does not establish a quantity.
+- Evaluate the first audible correct value and completion with units. Include failed turns in the denominator. Report end-to-end latency as unmeasured until there are actual caller-side observations.
 
 ## Core Principles
 

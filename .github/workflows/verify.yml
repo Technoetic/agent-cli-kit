@@ -39,6 +39,10 @@ jobs:
       - name: Run doc-code parity and privacy hygiene gate
         run: npm run check:parity
 
+      - name: Test Python voice reader and cross-runtime parity
+        if: runner.os == 'Linux' && matrix.node == '24'
+        run: python3 -I -B python/test_voice.py
+
       - name: Verify CLI doctor
         run: node bin/agent-cli-kit.mjs doctor
 

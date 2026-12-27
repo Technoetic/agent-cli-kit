@@ -1,8 +1,8 @@
 {
   "name": "agent-cli-kit",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "type": "module",
-  "description": "Zero-dependency toolkit and cross-host agent plugin (Claude Code, Codex, Antigravity) for designing, scaffolding, running, and auditing read-only remote-query CLIs and secure API keys for AI agents, including a voice-agent low-latency fast path (local command index, preflight validation, hard --budget-ms deadline, --prefer-snapshot instant reply, stale snapshot fallback, 512-byte briefs), a resident loopback IPC voice daemon (RAM LRU cache, stale-while-revalidate singleflight refresh, 1,000 ms turn budget allocator), and a Tier-1 credential-injecting proxy with conditional-cache (ETag/304) support and pinned User-Agent.",
+  "description": "Design and audit read-only agent CLIs with 70-byte keys, a Tier-1 proxy, MCP tool pinning, PostgreSQL isolation and 36 controls. Verify spoken quantities, track deadlines and score caller-side latency in Node.js or Python.",
   "license": "MIT",
   "author": "Technoetic",
   "homepage": "https://github.com/Technoetic/agent-cli-kit",
@@ -37,13 +37,16 @@
     "./compact": "./lib/compact.mjs",
     "./overview": "./lib/overview.mjs",
     "./voice": "./lib/voice.mjs",
-    "./voice-daemon": "./lib/voice-daemon.mjs"
+    "./voice-daemon": "./lib/voice-daemon.mjs",
+    "./voice-answer": "./lib/voice-answer.mjs",
+    "./voice-session": "./lib/voice-session.mjs"
   },
   "scripts": {
     "test": "node scripts/check-manifest.mjs",
     "check:manifest": "node scripts/check-manifest.mjs",
     "check:parity": "node scripts/check-parity.mjs",
-    "verify": "node scripts/check-manifest.mjs && node scripts/check-parity.mjs"
+    "verify": "node scripts/check-manifest.mjs && node scripts/check-parity.mjs",
+    "check:voice-python": "python -I -B python/test_voice.py"
   },
   "keywords": [
     "ai-agent",
@@ -59,6 +62,8 @@
     "low-latency",
     "claude-code-plugin",
     "codex-plugin",
-    "antigravity-plugin"
+    "antigravity-plugin",
+    "voice-latency",
+    "python"
   ]
 }

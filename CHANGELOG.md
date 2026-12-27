@@ -2,6 +2,14 @@
 
 All notable changes to `agent-cli-kit` are documented in this file.
 
+## [0.9.0] - 2026-12-27
+
+- Added three offline voice commands and a Python 3.12 standard-library implementation. Both runtimes validate a single quantity, keep zero distinct from missing data and exclude free text.
+- Added per-conversation cancellation, time reservations for synthesis and playout, and scoring for caller-side measurements with uncertainty and invalid attempts.
+- Added an optional, fixed-operation Python HTTPS reader with connection reuse and shared local pacing. The generic proxy keeps its existing GET and HEAD allowlist.
+- Coalesced concurrent cold reads, let warmers reserve interactive quota and added strict projection before caching. A new deadline check discards results that arrive after synchronous work has exhausted the budget.
+- Added [integration guidance](docs/voice-answers.md), synthetic fixtures and cross-runtime tests. The timing target still requires caller measurements.
+
 ## [0.8.0] - 2026-12-27
 
 Resident loopback IPC voice daemon (RAM LRU cache, stale-while-revalidate singleflight refresh, hard 250 ms miss deadline, 1,000 ms turn budget allocator) that removes Node process startup from the voice query path. Zero runtime dependencies; Node.js `>=22.16.0`; 36 static controls (`C01`–`C36`) unchanged; every new runtime behavior is opt-in and default v0.7.0 output stays compatible. End-to-end 1 second latency is **still not** guaranteed (upstream network/DB, LLM first token, and TTS synthesis are outside CLI control); `allocateTurnBudget()` honestly reports `slaMet: false` / `cliCanFix: false` when the external stages alone meet or exceed the budget.

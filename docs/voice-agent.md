@@ -1,5 +1,8 @@
 # Voice-Agent Low-Latency Contract (`agent-cli-kit/voice/v1`)
 
+For exact spoken quantities, start with [voice answers and caller timing](voice-answers.md).
+The generic status briefs and snapshot examples below can include stale information.
+
 Helpers for real-time conversational (voice) agents that call a read-only CLI
 between speaking turns. The goal is a predictable, tiny, local-first tool path:
 resolve a command with **0 round trips**, validate arguments **before** any
@@ -81,8 +84,8 @@ Zero runtime dependencies; every feature is opt-in and offline-testable.
 {"contract":"agent-cli-kit/voice/command-index/v1","commands":[{"command":"audit","required":["--project"],"optional":["--format","--baseline","--suppressions"],"switches":["--fail-on-finding","--fail-on-incomplete"],"example":"audit --project <dir>"}],"flag_specs":{"--format":{"type":"enum","values":["json","sarif"]}}}
 ```
 
-The full 16-command kit index is 2,816 bytes (58.0% smaller than the pretty
-`schema` output, 6,700 bytes). A one-resource read CLI index
+The kit index includes 19 commands as of v0.9.0. Run `schema --compact` to
+inspect it. A one-resource read CLI index
 (`buildReadCommandIndex(['work-orders'])`) is 1,975 bytes and covers `list`,
 `get` (1 positional), `summary`, and `schema`.
 
