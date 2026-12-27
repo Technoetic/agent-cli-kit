@@ -1,4 +1,4 @@
-// Intentionally defective fixture exercising static controls C01-C07, C09-C15, C19-C24, C27, C28, C31, C34, C35.
+// Intentionally defective fixture exercising static controls C01-C07, C09-C15, C19-C24, C27, C28, C31, C34, C35, C36.
 // DO NOT copy any pattern from this file into production code.
 import crypto from 'node:crypto';
 import readline from 'node:readline';
@@ -36,9 +36,9 @@ export function badAuthAndFetch(req, res, db, row, expectedHash, rawToken, pg, P
     res.json({ token: 'minted' });
   }
 
-  // Plaintext remote HTTP (C10), query token (C11), redirect: 'follow' (C12), TLS disabled (C13)
+  // Plaintext remote HTTP (C10), query token (C11), redirect: 'follow' + no timeout bound (C12, C36), TLS disabled (C13)
   const badUrl = 'http://api.example.org/v1/orders?api_key=demo'; // C10, C11
-  fetch(badUrl, { redirect: 'follow' }); // C12
+  fetch(badUrl, { redirect: 'follow' }); // C12, C36
   const tlsOpts = { rejectUnauthorized: false }; // C13
 
   // Global pg.types mutation (C14), PGC_SUSET temp_file_limit in Pool options (C15), missing timeout/RO (C19)

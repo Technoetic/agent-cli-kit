@@ -26,7 +26,7 @@ Use `agent-cli-kit` whenever a user asks to design, scaffold, harden, or audit a
    ```bash
    node bin/agent-cli-kit.mjs schema
    ```
-2. **Audit an existing CLI/API/SQL repo against all 35 controls (`C01`–`C35`):**
+2. **Audit an existing CLI/API/SQL repo against all 36 controls (`C01`–`C36`):**
    ```bash
    node bin/agent-cli-kit.mjs audit --project <target-dir> --fail-on-finding
    ```
@@ -53,7 +53,16 @@ Use `agent-cli-kit` whenever a user asks to design, scaffold, harden, or audit a
 
 ## Honest Scope Limits
 
-- Static audit (`C01`–`C35`) checks source text only (including `C32` `SECURITY DEFINER` `search_path`/`pg_temp`, `C33` mutable MCP package runners, `C34` fixed page size < 25, and `C35` unbounded cursor loops without a page/call budget) and prints `scanned_files`, `skipped_files`, per-control evidence and incomplete reasons. Use `--fail-on-incomplete` when the task requires measured scope. Always complement static checks with live PostgreSQL role tests, Ingress `Authorization` header pass-through checks, and `EXPLAIN ANALYZE` index verification.
+- Static audit (`C01`–`C36`) checks source text only (including `C32` `SECURITY DEFINER` `search_path`/`pg_temp`, `C33` mutable MCP package runners, `C34` fixed page size < 25, `C35` unbounded cursor loops without a page/call budget, and `C36` `fetch()` without an `AbortSignal` timeout bound) and prints `scanned_files`, `skipped_files`, per-control evidence and incomplete reasons. Use `--fail-on-incomplete` when the task requires measured scope. Always complement static checks with live PostgreSQL role tests, Ingress `Authorization` header pass-through checks, and `EXPLAIN ANALYZE` index verification.
+
+## v0.6.0 Opt-In Extensions (Voice-Agent Low Latency)
+
+- **Honest limit:** End-to-end 1 second latency is NOT guaranteed (upstream network/DB, LLM, TTS are external). The CLI bounds only local stages, a hard `--budget-ms` deadline (default 500 ms), and a stale snapshot fallback.
+- **Discovery (0 RTT):** `node bin/agent-cli-kit.mjs schema --compact` emits a one-line `agent-cli-kit/voice/command-index/v1` index (2,816 bytes for the full kit CLI). `buildCommandIndex()` builds the same index for a generated read CLI (`buildReadCommandIndex(resources)` in `describeReadCli().voice.index`); `resolveCommandAlias()` resolves exact/alias/normalized/token/typo queries and returns candidates/suggestions instead of guessing.
+- **Preflight validation (0 network, 0 quota):** `validateCommandArgs(index, command, argv)` returns `{ok:true, flags, positionals, network_calls:0}` or `{ok:false, errorCode, suggestion, expectedFlags, expectedOneOf}`. CLI equivalent: `--preflight-only`.
+- **Voice brief (≤ 512 B default):** read-result `--voice` emits one `agent-cli-kit/voice/brief/v1` line with `headline`, `text`, `metrics`, `status`, `asOf`, `stale`, `ageSec`, `truncated` (plus `reason`/`refreshRecommended` when relevant). `--voice-max-bytes 256..4096`.
+- **Hard deadline + stale-while-revalidate:** `--budget-ms <n>` (1..60000, includes local prep and `--fresh` retry) aborts the upstream at the deadline. With `--snapshot-file <path>` (bounded 256 KiB, 0600, atomic, keyed to the exact request URL; `--max-stale-sec` default 3600) the CLI exits 0 with `stale:true`, `ageSec`, `refreshRecommended:true`, `reason:"deadline_exceeded"`; otherwise exit 75 `DEADLINE_EXCEEDED`. A snapshot for a different request is never used.
+- **Helpers:** `lib/voice.mjs` (`formatVoiceBrief`, `runWithBudget`, `readFreshSnapshot`, `writeSnapshot`, `describeVoiceProfile` → `end_to_end_1s_guaranteed: false`).
 
 ## v0.5.0 Opt-In Extensions (Read Optimization)
 

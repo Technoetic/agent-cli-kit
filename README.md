@@ -13,7 +13,7 @@
   <a href="https://github.com/Technoetic/agent-cli-kit/actions/workflows/verify.yml"><img src="https://github.com/Technoetic/agent-cli-kit/actions/workflows/verify.yml/badge.svg" alt="Verify CI"></a>
   <img src="https://img.shields.io/badge/node-%3E%3D22.16.0-339933" alt="Node.js >= 22.16.0">
   <img src="https://img.shields.io/badge/dependencies-0-0E7490" alt="Zero runtime dependencies">
-  <img src="https://img.shields.io/badge/controls-35%20(C01--C35)-1D4ED8" alt="35 static controls">
+  <img src="https://img.shields.io/badge/controls-36%20(C01--C36)-1D4ED8" alt="36 static controls">
   <img src="https://img.shields.io/badge/license-MIT-475569" alt="MIT License">
 </p>
 
@@ -21,13 +21,13 @@
 
 AI coding agents increasingly need to query remote operational systems (MES, ERP, ticketing, telemetry) without gaining write access, leaking API keys through process tables or prompt injection, or exhausting shared PostgreSQL hosts.
 
-**Agent CLI Kit** turns modern standards—**RFC 10095 (BCP 249)**, **RFC 9700 (BCP 240)**, **RFC 9457**, **IETF `draft-ietf-httpapi-ratelimit-headers-12`**, **NIST SP 800-63B-4**, and **OWASP Agentic Top 10 (2026)**—into directly usable zero-dependency Node.js modules, a strict JSON CLI, a Tier-1 credential-injecting proxy, PostgreSQL Track A/B DDL generators, read-optimization helpers (compaction, overview, call budget, ETag cache), and a 35-control static auditor.
+**Agent CLI Kit** turns modern standards—**RFC 10095 (BCP 249)**, **RFC 9700 (BCP 240)**, **RFC 9457**, **IETF `draft-ietf-httpapi-ratelimit-headers-12`**, **NIST SP 800-63B-4**, and **OWASP Agentic Top 10 (2026)**—into directly usable zero-dependency Node.js modules, a strict JSON CLI, a Tier-1 credential-injecting proxy, PostgreSQL Track A/B DDL generators, read-optimization helpers (compaction, overview, call budget, ETag cache), a voice-agent low-latency fast path (local command index, preflight validation, hard `--budget-ms` deadline, stale snapshot fallback, ≤ 512-byte briefs), and a 36-control static auditor.
 
 <p align="center">
   <img src="docs/architecture.svg" alt="Agent CLI Kit 4-layer read-only architecture">
 </p>
 
-## What Ships in `v0.5.0`
+## What Ships in `v0.6.0`
 
 | Module / Command | What It Does | Key Standards & Guarantees |
 |---|---|---|
@@ -39,8 +39,9 @@ AI coding agents increasingly need to query remote operational systems (MES, ERP
 | `lib/ratelimit.mjs` · `ratelimit build` | Formats/parses IETF `draft-ietf-httpapi-ratelimit-headers-12` (`a`/`w`/`c`/`RateLimit-Partition`) paired with RFC 9110 `Retry-After` | Interoperable `429` pacing + flags stale `r`/`t` draft headers |
 | `lib/transport.mjs` · `lib/errors.mjs` | RFC 10095/9700 URL, query-token, `redirect: 'error'`, CLI secret flag (`--api-key`/`--token`), and ID guards; `sysexits` 8-code contract (`0, 64, 65, 69, 75, 77, 78, 1`) + RFC 9457 Problem Details; opt-in `userAgent` / `DEFAULT_USER_AGENT`, `parseEtagHeader()`, `buildConditionalHeaders()`, `createEtagCache()` | Rejects unsupported flags, unsafe URLs and mutating methods before fetch; explicit UA avoids WAF default-UA 403/1010 |
 | `lib/compact.mjs` · `lib/overview.mjs` | Read optimization: `compactRow`/`compactResult` (drop empty/dash/`N/A` placeholders, omit nested detail), `clampPageSize()` (default 50, max 100), `buildOverviewResult()` (`groups[]`, `topItems[]` `--top` cap, `alerts[]`, `truncated`, `totals`), `verifyTotalsConsistency()` (rejects page-summed totals), `buildServerQueryParams()` (`view`/`sort`/`scope`), `createCallBudget()` (1 charge per call) | OWASP API4:2023; totals aggregate all matching rows, never page sums; zero dependencies |
-| `lib/audit.mjs` · `audit` | Static 35-control (`C01`–`C35`) codebase auditor with exact `file:line` findings and explicit `scanned_files` / `skipped_files` and per-control evidence; opt-in `--format sarif` (SARIF 2.1.0) with baseline/suppressions. `C32` `SECURITY DEFINER` `search_path`/`pg_temp`; `C33` mutable MCP package runners; `C34` fixed page size < 25; `C35` unbounded cursor loop without page/call budget | Good fixture: 0 findings, unmeasured controls remain; bad fixture: all 35 controls triggered |
-| `lib/read-result.mjs` | Bounded generated CLI result contract, JSON/NDJSON, field projection, page size and explicit continuation; opt-in v2 `--freshness`/`--max-age-hours`, `--partial-status`/`--allow-partial`, `--provenance`, `--generation`, 202 job handles, five-class failure evidence; opt-in v3 `--summary`, `--no-detail`, `--size`, `--view`/`--sort`/`--scope`, `--from`/`--to`, `--empty-reason` (`not_loaded_yet`/`no_match`), `--fresh` (`asOf`), `--telemetry` (`latencyMs`/`rowsScanned`/`calls`), `--cache-file` (ETag/304) | One page per invocation; 1 MiB UTF-8 cap; v1/v2 output byte-identical unless v3 flags are passed; see [docs/read-result.md](docs/read-result.md) |
+| `lib/audit.mjs` · `audit` | Static 36-control (`C01`–`C36`) codebase auditor with exact `file:line` findings and explicit `scanned_files` / `skipped_files` and per-control evidence; opt-in `--format sarif` (SARIF 2.1.0) with baseline/suppressions. `C32` `SECURITY DEFINER` `search_path`/`pg_temp`; `C33` mutable MCP package runners; `C34` fixed page size < 25; `C35` unbounded cursor loop without page/call budget; `C36` `fetch()` without an `AbortSignal` timeout bound | Good fixture: 0 findings, unmeasured controls remain; bad fixture: all 36 controls triggered |
+| `lib/read-result.mjs` | Bounded generated CLI result contract, JSON/NDJSON, field projection, page size and explicit continuation; opt-in v2 `--freshness`/`--max-age-hours`, `--partial-status`/`--allow-partial`, `--provenance`, `--generation`, 202 job handles, five-class failure evidence; opt-in v3 `--summary`, `--no-detail`, `--size`, `--view`/`--sort`/`--scope`, `--from`/`--to`, `--empty-reason` (`not_loaded_yet`/`no_match`), `--fresh` (`asOf`), `--telemetry` (`latencyMs`/`rowsScanned`/`calls`), `--cache-file` (ETag/304); opt-in voice fast path `--voice`, `--budget-ms`, `--snapshot-file`, `--max-stale-sec`, `--voice-max-bytes`, `--preflight-only` | One page per invocation; 1 MiB UTF-8 cap; v1/v2 output byte-identical unless v3 flags are passed; see [docs/read-result.md](docs/read-result.md) and [docs/voice-agent.md](docs/voice-agent.md) |
+| `lib/voice.mjs` · `schema --compact` | Voice-agent low-latency helpers: `buildCommandIndex()`/`resolveCommandAlias()` (compact local command index, 0-RTT exact/alias/token/typo resolution), `validateCommandArgs()` (local preflight with fix hints), `formatVoiceBrief()` (≤ 512 B `headline`/`metrics`/`status`/`asOf`/`stale`/`ageSec`/`truncated` brief), `runWithBudget()` + `DEFAULT_VOICE_BUDGET_MS = 500` (hard AbortController deadline), `readFreshSnapshot()`/`writeSnapshot()` (bounded 0600 atomic snapshot, `fresh`/`stale`/`missing`/`expired`), `describeVoiceProfile()` | End-to-end 1 s is **not** guaranteed (upstream/LLM/TTS are external); CLI stages are bounded and measured; opt-in only, zero dependencies; see [docs/voice-agent.md](docs/voice-agent.md) |
 | `lib/mcp-pin.mjs` · `mcp-pin sign\|verify\|capabilities` | Offline MCP tool definition pinning (JCS + SHA-256 over name/title/description/schemas/annotations) and closed-enum capability classification | Rug-pull drift (`TOOL_UNPINNED`/`TOOL_CHANGED`/`TOOL_REMOVED`) exits 65; no network calls |
 | `lib/http-message-signature.mjs` · `lib/idempotency.mjs` | Opt-in RFC 9421 Ed25519 request signing + RFC 9530 `Content-Digest` with bounded replay cache; `Idempotency-Key` grammar/fingerprint/400-422-409 helpers | Library helpers only; default Bearer path and read-only `GET`/`HEAD` surface unchanged |
 | `lib/scaffold.mjs` · `scaffold` | Generates a starter read-only CLI, API middleware, Track A/B SQL, and `.gitleaks.toml`; opt-in `--plugin-manifests` dual-emits Agent Plugins 1.0 portable manifests (`plugin.json` + `mcp.json` + `skills/`) and the Claude legacy manifest | Starter for runtime testing, not blanket compliance |
@@ -84,9 +85,26 @@ node bin/agent-cli-kit.mjs audit --project examples/bad-service --format sarif
 node bin/agent-cli-kit.mjs pg-sql --track a --schema app --table work_orders --view v1_work_orders
 node bin/agent-cli-kit.mjs pg-sql --track b --schema app --table work_orders --view v1_work_orders --app-role app_owner --agent-role agent_ro
 
-# 6. Run the offline synthetic before/after read-optimization benchmark
+# 6. Inspect the compact one-line voice command index
+node bin/agent-cli-kit.mjs schema --compact
+
+# 7. Run the offline synthetic read-optimization and voice-latency benchmarks
 node scripts/bench-read-optimization.mjs
+node scripts/bench-voice-latency.mjs
 ```
+
+### Voice-agent fast path (opt-in)
+
+```bash
+# Voice-mode read: one <=512 byte brief, hard 500 ms deadline, stale snapshot fallback
+my-read-cli work-orders list --fields id,status --voice --budget-ms 500 --snapshot-file ~/.cache/wo.json
+# {"ok":true,"contract":"agent-cli-kit/voice/brief/v1","headline":"work-orders list: 25 items","text":"work-orders list: 25 items","metrics":[...],"status":"ok","asOf":null,"stale":false,"ageSec":0,"truncated":false}
+
+# Validate arguments locally before any call (zero network, zero quota)
+my-read-cli work-orders list --fields id,status --preflight-only
+```
+
+If the upstream answers within the budget the brief is fresh. If it does not, the CLI aborts the request and returns the last snapshot for the exact same request at ~500 ms with `stale: true`, `ageSec`, and `refreshRecommended: true` (or exits `75` `DEADLINE_EXCEEDED` when there is no usable snapshot). End-to-end 1 second latency is not guaranteed: upstream network/DB, LLM, and TTS stages remain outside CLI control.
 
 > **Windows PowerShell 5.1 tip:** Pass structured or sensitive JSON inputs via `--params-file <path>` or `--params-stdin` instead of inline quoted strings (`--api-key` and `--token` CLI flags are intentionally blocked with exit code `64`). `agent-cli-kit` always outputs BOM-free UTF-8 JSON to `stdout`.
 
@@ -100,7 +118,8 @@ This repository ships cross-host plugin manifests and a shared skill (`skills/ag
 
 ## Documentation
 
-- [35 Security & Design Controls (`C01`–`C35`)](docs/controls.md)
+- [36 Security & Design Controls (`C01`–`C36`)](docs/controls.md)
+- [Voice-Agent Low-Latency Contract (`agent-cli-kit/voice/v1`)](docs/voice-agent.md)
 - [Read-Result Contract (`v1`→`v3`) and Read Optimization Helpers](docs/read-result.md)
 - [Exit Codes (`sysexits`) & RFC 9457 Error Contract](docs/exit-codes.md)
 - [Primary Standards, Benchmarks & CVE References](docs/references.md)
@@ -111,11 +130,12 @@ This repository ships cross-host plugin manifests and a shared skill (`skills/ag
 
 ## Honest Scope Limits
 
-1. **Static analysis vs runtime verification:** `agent-cli-kit audit` inspects source text for 35 explicit patterns and reports exact `scanned_files` / `skipped_files`. A zero-finding result is not a pass when evidence is incomplete. The auditor does **not** connect to live databases or reverse proxies; run `SEARCH_PATH_AUDIT_SQL` for `SECURITY DEFINER` `proconfig`, and pair it with live PostgreSQL role tests, `EXPLAIN ANALYZE` index checks, and Ingress `Authorization: Bearer` pass-through checks. `C34`/`C35` are lexical heuristics (page-size literal < 25; cursor loop without a budget token), not measurements of live call volume. The proxy `ssrfGuard` is a pre-connect DNS check (no dial-address pinning on the fetch path), and `scrubUntrustedResponses` removes invisible characters only — it is not a complete prompt-injection defense.
+1. **Static analysis vs runtime verification:** `agent-cli-kit audit` inspects source text for 36 explicit patterns and reports exact `scanned_files` / `skipped_files`. A zero-finding result is not a pass when evidence is incomplete. The auditor does **not** connect to live databases or reverse proxies; run `SEARCH_PATH_AUDIT_SQL` for `SECURITY DEFINER` `proconfig`, and pair it with live PostgreSQL role tests, `EXPLAIN ANALYZE` index checks, and Ingress `Authorization: Bearer` pass-through checks. `C34`/`C35`/`C36` are lexical heuristics (page-size literal < 25; cursor loop without a budget token; `fetch()` without an `AbortSignal` bound), not measurements of live call volume or real timeouts. The proxy `ssrfGuard` is a pre-connect DNS check (no dial-address pinning on the fetch path), and `scrubUntrustedResponses` removes invisible characters only — it is not a complete prompt-injection defense.
 2. **Read optimization scope:** `overview` endpoints, server-side `view`/`sort`/`scope` filters, and loaded-date fields are deployment responsibilities. The kit supplies bounded contracts, validation, consistency verification, and an opt-in single-file ETag/304 cache; it does not auto-paginate or replace a shared HTTP cache (`RFC 9111` remains roadmap).
 3. **Track A managed PostgreSQL trade-off:** When a managed DB host disallows `CREATE ROLE` and `PGC_SUSET` parameters (`temp_file_limit`), Track A enforces the 7 safe `PGC_USERSET` parameters per connection/transaction (`work_mem=4MB`, `statement_timeout=3000ms`, `default_transaction_read_only=on`, etc.) and separates `agent_auth`/`agent_audit` into a dedicated auth database. Because session-level read-only flags depend on application integrity, promote to Track B whenever role-capable or dedicated PostgreSQL is available.
 4. **Track B role scope:** The database administrator maps separate authenticated logins to scopes. Do not use a shared DB login for independent tenant isolation or treat a client-set custom session parameter as an authorization source. Verify effective grants, policies and deployment-specific functions.
 5. **Key checksum vs authentication:** CRC32 filters typos and scanner false positives offline; authentication always requires server-side peppered `HMAC-SHA256` with `crypto.timingSafeEqual`.
+6. **Voice-agent latency scope:** End-to-end 1 second response time is **not guaranteed**. `lib/voice.mjs` bounds and measures only CLI-controlled stages: local command resolution and validation (< 5 ms targets), a hard `--budget-ms` deadline (default 500 ms) that aborts the upstream even if it ignores abort signals, a ≤ 512-byte voice brief, and a request-keyed local snapshot fallback labelled `stale: true` with `ageSec`. Upstream network/DB latency, LLM inference, and TTS synthesis are external and remain outside CLI control. `--snapshot-file` writes are non-fatal and single-file (not a shared cache). `resolveCommandAlias`/`validateCommandArgs` are heuristics; the server-side parser stays authoritative.
 
 ## License
 

@@ -27,15 +27,16 @@ import { AUDIT_CONTROLS, auditProject } from '../lib/audit.mjs';
 import { scaffoldAgentCliProject } from '../lib/scaffold.mjs';
 import { buildSarifReport } from '../lib/sarif.mjs';
 import { classifyToolCapabilities, signToolSnapshot, verifyToolSnapshot } from '../lib/mcp-pin.mjs';
+import { buildCommandIndex } from '../lib/voice.mjs';
 
 const require = createRequire(import.meta.url);
 const pkg = require('../package.json');
 
 const COMMAND_SCHEMAS = Object.freeze({
   schema: {
-    description: 'Emit machine-readable CLI command schema for progressive AI agent discovery.',
-    usage: 'agent-cli-kit schema [command]',
-    flags: [],
+    description: 'Emit machine-readable CLI command schema for progressive AI agent discovery. --compact emits one-line compact JSON; without a command it emits the compact voice command index (agent-cli-kit/voice/command-index/v1).',
+    usage: 'agent-cli-kit schema [command] [--compact]',
+    flags: ['--compact'],
   },
   doctor: {
     description: 'Verify Node.js runtime, UTF-8 non-TTY compatibility, and zero-dependency integrity.',
@@ -83,7 +84,7 @@ const COMMAND_SCHEMAS = Object.freeze({
     flags: ['--track', '--schema', '--table', '--view', '--columns', '--app-role', '--agent-role', '--tenant-column', '--db-name'],
   },
   audit: {
-    description: 'Run static 35-control security audit (C01-C35) against an agent CLI/API/SQL/plugin codebase. --format sarif emits SARIF 2.1.0 with optional baseline/suppressions.',
+    description: 'Run static 36-control security audit (C01-C36) against an agent CLI/API/SQL/plugin codebase. --format sarif emits SARIF 2.1.0 with optional baseline/suppressions.',
     usage: 'agent-cli-kit audit --project <dir> [--format json|sarif] [--baseline <sarif-file>] [--suppressions <json-file>] [--fail-on-finding] [--fail-on-incomplete]',
     flags: ['--project', '--format', '--baseline', '--suppressions', '--fail-on-finding', '--fail-on-incomplete'],
   },
@@ -121,6 +122,9 @@ function makeWriters(io = {}) {
   return {
     writeJson(obj) {
       writeStdout(`${JSON.stringify(obj, null, 2)}\n`);
+    },
+    writeRaw(chunk) {
+      writeStdout(chunk);
     },
     readStdin,
     env,
@@ -226,7 +230,7 @@ function parseIntFlag(raw, name) {
 }
 
 export async function run(argv, io = {}) {
-  const { writeJson, readStdin, env } = makeWriters(io);
+  const { writeJson, writeRaw, readStdin, env } = makeWriters(io);
   assertNoForbiddenCliFlags(argv);
 
   if (argv.length === 0 || argv[0] === '--help' || argv[0] === '-h') {
@@ -256,17 +260,26 @@ export async function run(argv, io = {}) {
   const rest = argv.slice(1);
 
   if (cmd === 'schema') {
-    const { positionals } = parseFlags(rest, [], []);
+    const { flags, positionals } = parseFlags(rest, [], ['--compact']);
     if (positionals.length > 2) {
-      throw usageError('EXTRA_ARG', 'Too many arguments to schema', 'Usage: agent-cli-kit schema [command [subcommand]]');
+      throw usageError('EXTRA_ARG', 'Too many arguments to schema', 'Usage: agent-cli-kit schema [command [subcommand]] [--compact]');
     }
+    const compact = Boolean(flags['--compact']);
     if (positionals.length === 0) {
+      if (compact) {
+        writeRaw(`${JSON.stringify(buildCommandIndex(COMMAND_SCHEMAS))}\n`);
+        return EXIT_CODES.OK;
+      }
       writeJson({ ok: true, name: pkg.name, version: pkg.version, exit_codes: EXIT_CODES, schemas: COMMAND_SCHEMAS });
       return EXIT_CODES.OK;
     }
     const key = positionals.join(' ');
     if (!COMMAND_SCHEMAS[key]) {
       throw dataError('UNKNOWN_COMMAND_SCHEMA', `No schema for "${key}"`, `Valid commands: ${Object.keys(COMMAND_SCHEMAS).join(', ')}`);
+    }
+    if (compact) {
+      writeRaw(`${JSON.stringify({ ok: true, command: key, schema: COMMAND_SCHEMAS[key] })}\n`);
+      return EXIT_CODES.OK;
     }
     writeJson({ ok: true, command: key, schema: COMMAND_SCHEMAS[key] });
     return EXIT_CODES.OK;
