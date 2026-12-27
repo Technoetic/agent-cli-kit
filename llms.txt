@@ -13,10 +13,12 @@
 - `lib/scrubber.mjs`: Invisible Unicode/BiDi scrubber, Spotlighting, secret redactor
 - `lib/ratelimit.mjs`: IETF `draft-ietf-httpapi-ratelimit-headers-12` (`a`/`w`/`c`/`RateLimit-Partition`) + RFC 9110 `Retry-After`
 - `lib/transport.mjs`: RFC 10095 / RFC 9700 URL, header, redirect, and CLI flag guards
-- `lib/audit.mjs`: 24-control static auditor (`C01`–`C24`) with measured/unmeasured evidence and incomplete gate
-- `docs/controls.md`: Full specification of controls `C01`–`C24`
+- `lib/audit.mjs`: 31-control static auditor (`C01`–`C31`) with measured/unmeasured evidence and incomplete gate
+- `docs/controls.md`: Full specification of controls `C01`–`C31`
 - `docs/exit-codes.md`: `sysexits` 8-code contract and RFC 9457 Problem Details envelope
 - `lib/read-result.mjs`: bounded generated read CLI, JSON/NDJSON and continuation metadata
 - `docs/references.md`: primary standards, papers, and CVEs
 - `docs/migration-v0.2.0.md`: migration and result contract
 - `docs/releasing.md`: repository-owned release process
+- `lib/sarif.mjs`: SARIF 2.1.0 audit rendering with baseline states and expiring suppressions
+- `lib/plugin-manifest.mjs`: Agent Plugins 1.0 portable manifest builders/validators and Agent Skills constraints

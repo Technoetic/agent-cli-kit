@@ -1,8 +1,10 @@
--- Clean Track B reference schema passing all PostgreSQL audit controls (C05, C08, C16, C17, C18, C19).
+-- Clean Track B reference schema passing PostgreSQL audit controls (C05, C08, C16-C19, C27-C31); target PostgreSQL 17.2.
 CREATE ROLE agk_ro LOGIN NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS CONNECTION LIMIT 5;
 ALTER ROLE agk_ro SET default_transaction_read_only = on;
 ALTER ROLE agk_ro SET statement_timeout = '3000ms';
 ALTER ROLE agk_ro SET work_mem = '4MB';
+ALTER ROLE agk_ro SET lock_timeout = '500ms';
+ALTER ROLE agk_ro SET idle_in_transaction_session_timeout = '5000ms';
 
 ALTER TABLE app.work_orders ENABLE ROW LEVEL SECURITY;
 ALTER TABLE app.work_orders FORCE ROW LEVEL SECURITY;

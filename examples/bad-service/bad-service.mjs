@@ -1,4 +1,4 @@
-// Intentionally defective fixture exercising static controls C01-C07, C09-C15, C19-C24.
+// Intentionally defective fixture exercising static controls C01-C07, C09-C15, C19-C24, C27, C28, C31.
 // DO NOT copy any pattern from this file into production code.
 import crypto from 'node:crypto';
 import readline from 'node:readline';
@@ -51,3 +51,9 @@ export function badAuthAndFetch(req, res, db, row, expectedHash, rawToken, pg, P
   res.writeHead(429, { 'Content-Type': 'application/json' }); // C21
   return { tlsOpts, badPool, next_cursor, operator_note: row.operator_note }; // C24
 }
+
+export const badPg = {
+  image: 'postgres:16.4',
+  session: "SELECT set_config('app.site', 'x', false)",
+  cte: 'WITH moved AS (DELETE FROM app.work_orders RETURNING id) SELECT * FROM moved',
+};

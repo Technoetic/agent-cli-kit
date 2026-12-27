@@ -55,3 +55,12 @@ All design decisions in `agent-cli-kit` trace back to primary specifications, se
 - Semgrep rules: https://github.com/semgrep/semgrep-rules ; Schemathesis: https://github.com/schemathesis/schemathesis — scoped findings and contract counterexamples; no external analyzer execution.
 - Torres-Arias et al., *in-toto: Providing farm-to-table guarantees for bits and bytes* (USENIX Security 2019): https://www.usenix.org/conference/usenixsecurity19/presentation/torres-arias — exact build provenance evidence. GitHub signed attestation is separate from operational security guarantees.
 - Reference Atlas: https://technoetic.github.io/reference-atlas/ — catalog snapshot 2026-12-27, 1,050 sources and 1,985 citations, used for candidate selection.
+
+## References absorbed in v0.3.0
+
+- Agent Plugins Specification 1.0.0: https://agent-plugins.org/ — portable `plugin.json` + `mcp.json` + `skills/` packaging; spec text CC BY 4.0, schemas Apache-2.0. Claude Code legacy manifest dual-emitted because it does not read the portable root manifest yet.
+- Agent Skills specification: https://agentskills.io/specification — `SKILL.md` frontmatter constraints (name ≤64 matching directory, description ≤1024, body ≤500 lines recommended).
+- SARIF 2.1.0 (OASIS): https://docs.oasis-open.org/sarif/sarif/v2.1.0/sarif-v2.1.0.pdf — static-analysis result interchange; GitHub code scanning baseline/suppression semantics.
+- CVE-2024-10976 / CVE-2024-10978 (PostgreSQL row security and SET ROLE reset): https://www.postgresql.org/support/security/CVE-2024-10976/ and https://www.postgresql.org/support/security/CVE-2024-10978/ — fixed in 17.1, 16.5, 15.9, 14.14, 13.17, 12.21 (2024-11-14).
+- PgBouncer transaction pooling session-state behavior: https://www.pgbouncer.org/features.html — session `SET` leaks across tenants; `SET LOCAL` is transaction-scoped.
+- Pgpool-II query classification: https://www.pgpool.net/docs/latest/en/html/runtime-config-load-balancing.html — `SELECT ... FOR UPDATE` and CTE-embedded DML are write-class.
