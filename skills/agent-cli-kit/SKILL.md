@@ -26,7 +26,7 @@ Use `agent-cli-kit` whenever a user asks to design, scaffold, harden, or audit a
    ```bash
    node bin/agent-cli-kit.mjs schema
    ```
-2. **Audit an existing CLI/API/SQL repo against all 33 controls (`C01`–`C33`):**
+2. **Audit an existing CLI/API/SQL repo against all 35 controls (`C01`–`C35`):**
    ```bash
    node bin/agent-cli-kit.mjs audit --project <target-dir> --fail-on-finding
    ```
@@ -53,7 +53,13 @@ Use `agent-cli-kit` whenever a user asks to design, scaffold, harden, or audit a
 
 ## Honest Scope Limits
 
-- Static audit (`C01`–`C33`) checks source text only (including `C32` `SECURITY DEFINER` `search_path`/`pg_temp` and `C33` mutable MCP package runners) and prints `scanned_files`, `skipped_files`, per-control evidence and incomplete reasons. Use `--fail-on-incomplete` when the task requires measured scope. Always complement static checks with live PostgreSQL role tests, Ingress `Authorization` header pass-through checks, and `EXPLAIN ANALYZE` index verification.
+- Static audit (`C01`–`C35`) checks source text only (including `C32` `SECURITY DEFINER` `search_path`/`pg_temp`, `C33` mutable MCP package runners, `C34` fixed page size < 25, and `C35` unbounded cursor loops without a page/call budget) and prints `scanned_files`, `skipped_files`, per-control evidence and incomplete reasons. Use `--fail-on-incomplete` when the task requires measured scope. Always complement static checks with live PostgreSQL role tests, Ingress `Authorization` header pass-through checks, and `EXPLAIN ANALYZE` index verification.
+
+## v0.5.0 Opt-In Extensions (Read Optimization)
+
+- **Read-result v3:** `--summary` (drop empty/dash/`N/A` placeholders), `--no-detail`, `--size` (clamped 1..100), `--view`/`--sort`/`--scope`, `--from`/`--to`, `--empty-reason` (`reason: not_loaded_yet|no_match`, `latestLoadedDate`, `latestLoadedAt`, `requestedRange`), `--fresh` (latest loaded date fallback with actual `asOf`), `--telemetry` (`latencyMs`, `rowsScanned`, `calls`), `--cache-file` (ETag/`If-None-Match`, 304 reuse). Default v1 and v2 output stay byte-identical.
+- **Helpers:** `lib/compact.mjs` (`compactRow`, `compactResult`, `clampPageSize`), `lib/overview.mjs` (`buildOverviewResult`, `verifyTotalsConsistency`, `buildServerQueryParams`, `createCallBudget`), `lib/transport.mjs` (`userAgent`, `parseEtagHeader`, `buildConditionalHeaders`, `createEtagCache`).
+- **Rule:** `totals` aggregates all matching rows on the server; never sum page-level totals; one call counts once toward a call budget regardless of pages.
 
 ## v0.4.0 Opt-In Extensions
 

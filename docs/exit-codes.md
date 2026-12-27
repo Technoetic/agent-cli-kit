@@ -45,6 +45,10 @@ When a generated read CLI is invoked with a v2 flag (`--freshness`, `--partial-s
 
 `--freshness ... --max-age-hours` returns `FRESHNESS_EXCEEDED` (exit `75`) before any upstream data is emitted. `--partial-status` returns `PARTIAL_UPSTREAM_FAILURE` or `ALL_SOURCES_FAILED` (exit `69`) instead of `200 []`; `--allow-partial` accepts partial data with explicit `status`/`sources` metadata.
 
+## Read-result v3 notes (opt-in)
+
+v3 flags (`--summary`, `--no-detail`, `--size`, `--view`/`--sort`/`--scope`, `--from`/`--to`, `--empty-reason`, `--fresh`, `--telemetry`, `--cache-file`) keep the same exit codes. Successful `200` responses and `304 Not Modified` cache hits exit `0` with `contract: "agent-cli-kit/read-result/v3"` metadata. A `304` without a cached payload exits `65` (`CACHE_ENTRY_MISSING`); unreadable, invalid, oversized, or unwritable `--cache-file` paths exit `78` (`CACHE_FILE_*`). Bad flag values, `--size` with `--page-size`, `from > to`, or v3 query flags on `get`/`summary`/`--job` exit `64`. See [`docs/read-result.md`](read-result.md).
+
 ## Audit evidence gate
 
-With `audit --fail-on-finding --fail-on-incomplete`, observed findings return 65; incomplete evidence returns 75; complete scope without findings returns 0. Audit reports (rather than RFC 9457 problem details) remain available on stdout. The default report-only command never certifies runtime compliance.
+With `audit --fail-on-finding --fail-on-incomplete`, observed findings return 65; incomplete evidence returns 75; complete scope without findings returns 0. The static audit now covers 35 controls (`C01`–`C35`). Audit reports (rather than RFC 9457 problem details) remain available on stdout. The default report-only command never certifies runtime compliance.

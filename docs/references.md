@@ -100,13 +100,22 @@ All design decisions in `agent-cli-kit` trace back to primary specifications, se
 - BioQ API v1.0.0 OpenAPI: https://bioq.bio/static/openapi.json — `/status` (`checked_at`, `layers`), quota headers (`X-RateLimit-*`), `quota_exceeded` body.
 - AstroQ Engine API v1.25.1 OpenAPI: https://astroq.ai3discovery.com/openapi.json — `/freshness`, `/health` gate states, `partial` `/known`, `503 unavailable` + `searched[]`, `Provenance`, `X-Astroq-*` headers.
 
-## Roadmap (researched, not implemented in v0.4.0)
+## References absorbed in v0.5.0
+
+- **RFC 9110 (2022-06) §8.8.3 / §13.1.2** — *HTTP Semantics: ETag and `If-None-Match` conditional requests*: https://www.rfc-editor.org/rfc/rfc9110#section-13.1.2 — opt-in `parseEtagHeader()`, `buildConditionalHeaders()`, and read-result v3 `--cache-file` (304 reuses the cached payload with `notModified: true`). Full shared HTTP caching remains roadmap.
+- **RFC 9111 (2022-06)** — *HTTP Caching*: https://www.rfc-editor.org/rfc/rfc9111 — only conditional revalidation is implemented; `stale-while-revalidate` (RFC 5861) and shared cache semantics remain roadmap.
+- **OWASP API Security Top 10 (2023) `API4:2023` — Unrestricted Resource Consumption**: https://owasp.org/API-Security/editions/2023/en/0xa4-unrestricted-resource-consumption/ — basis for call budgets (`createCallBudget()`), one-charge-per-call accounting, `overview` caps (`--top`), and audit controls `C34`/`C35`.
+- **RFC 9110 §5.5 / §10.1.5** — *User-Agent and header field validation*: https://www.rfc-editor.org/rfc/rfc9110#section-5.5 — basis for the opt-in `User-Agent` default and control-character rejection (WAF/CDN default-UA blocking workaround without site-specific logic).
+- **AWS CLI v2 pagination** https://docs.aws.amazon.com/cli/latest/userguide/cli-usage-pagination.html and **Google API Improvement Proposal AIP-158 (Pagination)** https://google.aip.dev/158 — bounded page size defaults (`clampPageSize()`, default 50, max 100) and explicit truncated/next-continuation metadata.
+- OWASP API1:2023 (BOLA) and SQL/API pagination guidance already listed above remain the basis for signed cursors and server-side filter tokens (`view`/`sort`/`scope`).
+
+## Roadmap (researched, not implemented in v0.5.0)
 
 - IETF `draft-das-agent-network-egress-finality-00`: https://datatracker.ietf.org/doc/draft-das-agent-network-egress-finality/ — connection-generation-bound egress decisions; current SSRF guard is a pre-connect DNS check and does not pin the dialed address on the fetch path.
 - *Tracekit Box* (`arXiv:2610.38458`): https://arxiv.org/abs/2610.38458 — micro-VM egress decisions, post-resolution dial pinning, encoded secret masking.
 - *Tracekit* (`arXiv:2609.35659`): https://arxiv.org/abs/2609.35659 — per-run hash chains and offline verification bundles (Track B hash-chain completion).
 - *Agent Flight Recorder* (`arXiv:2609.01931`), *CapSeal* (`arXiv:2604.16762`), *Aegis OS* (`arXiv:2611.08516`), *MCP-Secure* (`doi:10.1109/OJCS.2026.3664314`) — hash-chain roots, capability-sealed credential mediation, socket-level local identity pinning.
-- RFC 9111 / RFC 5861 / RFC 8246 (`stale-while-revalidate` caching): https://www.rfc-editor.org/rfc/rfc9111 — ETag/304 and cache control beyond current read-result metadata.
+- RFC 9111 / RFC 5861 / RFC 8246 (`stale-while-revalidate` shared caching): https://www.rfc-editor.org/rfc/rfc9111 — v0.5.0 implements opt-in single-file ETag/304 reuse only; shared HTTP caching semantics remain roadmap.
 - openmoat session taint (data labels, lethal-trifecta, encoded egress): https://openmoat.dev/docs/session-taint/ — outside a single-origin pinned proxy.
 - *MCP-SandboxScan* (`arXiv:2601.01241`), *Verifiable Manifest Signing* (`arXiv:2601.23132`), OWASP 3rd-party MCP server security guide 1.0: https://genai.owasp.org/resource/cheatsheet-a-practical-guide-for-securely-using-third-party-mcp-servers-1-0/ — dynamic MCP fuzzing (Docker/eBPF), manifest signatures, MCP gateway/registry.
 - OSS to evaluate later: `dyokto/laissez` (SPIFFE workload identity), `snyk/agent-scan`, `opengrep/opengrep`, `eclipse-biscuit/biscuit`, `animir/node-rate-limiter-flexible`, `connor4312/cockatiel`, `open-telemetry/semantic-conventions` — all heavy or external-infrastructure approaches, intentionally left out of the zero-dependency offline runtime.

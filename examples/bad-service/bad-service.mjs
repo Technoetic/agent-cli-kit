@@ -1,4 +1,4 @@
-// Intentionally defective fixture exercising static controls C01-C07, C09-C15, C19-C24, C27, C28, C31.
+// Intentionally defective fixture exercising static controls C01-C07, C09-C15, C19-C24, C27, C28, C31, C34, C35.
 // DO NOT copy any pattern from this file into production code.
 import crypto from 'node:crypto';
 import readline from 'node:readline';
@@ -50,6 +50,23 @@ export function badAuthAndFetch(req, res, db, row, expectedHash, rawToken, pg, P
   res.setHeader('RateLimit', '"default";r=10;t=60'); // C21
   res.writeHead(429, { 'Content-Type': 'application/json' }); // C21
   return { tlsOpts, badPool, next_cursor, operator_note: row.operator_note }; // C24
+}
+
+export function fixedSmallPage() {
+  const pageSize = 10; // C34
+  return pageSize;
+}
+
+export async function unboundedCursorLoop(fetchPage, firstCursor) {
+  const rows = [];
+  let cursor = firstCursor;
+  while (true) { // C35
+    const page = await fetchPage(cursor);
+    rows.push(...page.items);
+    cursor = page.next_cursor;
+    if (!cursor) break;
+  }
+  return rows;
 }
 
 export const badPg = {
