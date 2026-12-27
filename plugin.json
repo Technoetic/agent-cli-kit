@@ -1,7 +1,7 @@
 {
   "name": "agent-cli-kit",
   "displayName": "Agent CLI Kit",
-  "version": "0.9.0",
+  "version": "0.10.0",
   "description": "Design and audit read-only agent CLIs with 70-byte keys, a Tier-1 proxy, MCP tool pinning, PostgreSQL isolation and 36 controls. Verify spoken quantities, track deadlines and score caller-side latency in Node.js or Python.",
   "logo": "assets/logo.svg",
   "author": {

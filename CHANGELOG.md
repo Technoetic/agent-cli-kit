@@ -2,6 +2,13 @@
 
 All notable changes to `agent-cli-kit` are documented in this file.
 
+## [0.10.0] - 2026-12-28
+
+- Preserve requested/effective date evidence, latest loaded date and substitution on dated network and snapshot JSON/NDJSON/voice paths.
+- Reject legacy or incompatible dated snapshots, including future timestamps. Separate snapshot freshness from source coverage.
+- An unknown or not-loaded date withholds numeric voice summaries. A byte limit that cannot preserve date evidence fails rather than silently omitting it.
+- No runtime dependencies, strict quantity reader or production voice latency claims.
+
 ## [0.9.0] - 2026-12-27
 
 - Added three offline voice commands and a Python 3.12 standard-library implementation. Both runtimes validate a single quantity, keep zero distinct from missing data and exclude free text.
