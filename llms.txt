@@ -9,7 +9,7 @@
 - `lib/key.mjs`: 70B fixed-width key mint/verify (0-I/O CRC32), O(1) peppered HMAC-SHA256 auth, Gitleaks rule generator
 - `lib/cursor.mjs`: HMAC-SHA256 strict v2 Keyset cursor bound to `key_id`, `route`, `filter_hash`, `snapshot_cutoff_utc`, `exp`
 - `lib/pg.mjs`: Per-pool `createAgentTypes()`, `normalizePgTimestamptz`, Track A (`PGC_USERSET` 7 params) vs Track B (dedicated PG DDL), `LISTEN/NOTIFY` immediate disconnect fail-closed cache
-- `lib/proxy.mjs`: Tier-1 local credential-injecting HTTP proxy (loopback / UDS / Windows Named Pipe); strict header allowlists, no-store, byte/deadline caps
+- `lib/proxy.mjs`: Tier-1 local credential-injecting HTTP proxy (loopback / UDS / Windows Named Pipe); strict header allowlists, enforced no-store, byte/deadline caps; opt-in pinned `userAgent`/`--user-agent`; RFC 9110 HTTP 304 passes through as a headers-only conditional response (other 3xx blocked); safe conditional-cache headers (`If-None-Match`/`If-Modified-Since` request, `ETag`/`Last-Modified`/restrictive `Cache-Control`/`Vary`/`Date` response)
 - `lib/scrubber.mjs`: Invisible Unicode/BiDi scrubber, Spotlighting, secret redactor
 - `lib/ratelimit.mjs`: IETF `draft-ietf-httpapi-ratelimit-headers-12` (`a`/`w`/`c`/`RateLimit-Partition`) + RFC 9110 `Retry-After`
 - `lib/transport.mjs`: RFC 10095 / RFC 9700 URL, header, redirect, and CLI flag guards; opt-in `userAgent` default, ETag/conditional headers, bounded `createEtagCache`
@@ -20,7 +20,7 @@
 - `docs/read-result.md`: read-result v1/v2/v3 contracts, empty reasons, fresh fallback, overview, call budget, ETag cache
 - `lib/compact.mjs`: opt-in `compactRow`/`compactResult` (placeholder/detail removal) and `clampPageSize` (default 50, max 100)
 - `lib/overview.mjs`: `buildOverviewResult`, `verifyTotalsConsistency`, `buildServerQueryParams`, `createCallBudget`
-- `lib/voice.mjs`: voice-agent low-latency helpers — `buildCommandIndex`, `resolveCommandAlias`, `validateCommandArgs`, `formatVoiceBrief`, `runWithBudget` (`DEFAULT_VOICE_BUDGET_MS = 500`), `readFreshSnapshot`, `writeSnapshot`, `describeVoiceProfile`
+- `lib/voice.mjs`: voice-agent low-latency helpers — `buildCommandIndex`, `resolveCommandAlias`, `validateCommandArgs`, `formatVoiceBrief`, `runWithBudget` (`DEFAULT_VOICE_BUDGET_MS = 500`, `RECOMMENDED_VOICE_BUDGET_MS = 250`, `PROCESS_STARTUP_OVERHEAD_MS = 50`), `readFreshSnapshot`, `writeSnapshot`, `describeVoiceProfile`
 - `docs/voice-agent.md`: voice-agent low-latency contract, honest end-to-end 1 s limit table, flags, snapshot states, benchmark and iteration log
 - `scripts/bench-read-optimization.mjs`: offline synthetic before/after read-optimization benchmark
 - `scripts/bench-voice-latency.mjs`: offline synthetic voice-latency benchmark (local loopback slow upstream, discovery/resolve/validate/brief measurements)
@@ -32,9 +32,11 @@
 - `lib/mcp-pin.mjs`: Offline MCP tool fingerprint/sign/verify and capability classification (`mcp-pin sign|verify|capabilities`)
 - `lib/http-message-signature.mjs`: Opt-in RFC 9421 Ed25519 signing + RFC 9530 Content-Digest + bounded replay cache
 - `lib/idempotency.mjs`: Idempotency-Key grammar/fingerprint/400-422-409 helpers (library only; no write surface)
-- `lib/proxy.mjs` opt-ins: clientToken sentinel, onAudit/--audit-log, scrubUntrustedResponses, correlationIds, ssrfGuard
+- `lib/proxy.mjs` opt-ins: clientToken sentinel, onAudit/--audit-log, scrubUntrustedResponses, correlationIds, ssrfGuard, pinned userAgent/--user-agent
 - `lib/read-result.mjs` v2 opt-ins: --freshness/--max-age-hours, --partial-status/--allow-partial, --provenance, --generation, 202 job handles, classified failures
 - `lib/read-result.mjs` v3 opt-ins: --summary, --no-detail, --size, --view/--sort/--scope, --from/--to, --empty-reason, --fresh, --telemetry, --cache-file (ETag/304)
-- `lib/read-result.mjs` voice opt-ins (v3): --voice, --budget-ms, --snapshot-file, --max-stale-sec, --voice-max-bytes, --preflight-only; describeReadCli() exposes voice.profile and voice.index
+- `lib/read-result.mjs` voice opt-ins (v3): --voice, --budget-ms, --snapshot-file, --max-stale-sec, --voice-max-bytes, --preflight-only, --prefer-snapshot (instant reply from a usable snapshot with 0 upstream calls: stale, ageSec, refreshRecommended when stale, snapshotUsed); describeReadCli() exposes voice.profile and voice.index
+- v0.7.0 proxy fixes: HTTP 304 is no longer mistaken for a redirect (no 502 UPSTREAM_REDIRECT_BLOCKED); --cache-file ETag/304 works through the proxy; pinned User-Agent for WAF/CDN default-UA blocking
+- Node process startup (~50 ms) precedes the --budget-ms timer; recommended --budget-ms 250; --prefer-snapshot measured p95 39.6 ms (fresh) / 39.3 ms (stale) with 0 upstream hits (N=15)
 - Controls C34/C35/C36: fixed undersized page size (< 25), unbounded cursor loops without a page/call budget, fetch() without an AbortSignal timeout bound
 - End-to-end 1 second voice latency is NOT guaranteed; the CLI bounds only local stages, the --budget-ms hard deadline, and the stale snapshot fallback

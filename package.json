@@ -1,8 +1,8 @@
 {
   "name": "agent-cli-kit",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "type": "module",
-  "description": "Zero-dependency toolkit and cross-host agent plugin (Claude Code, Codex, Antigravity) for designing, scaffolding, running, and auditing read-only remote-query CLIs and secure API keys for AI agents, including a voice-agent low-latency fast path (local command index, preflight validation, hard --budget-ms deadline, stale snapshot fallback, 512-byte briefs).",
+  "description": "Zero-dependency toolkit and cross-host agent plugin (Claude Code, Codex, Antigravity) for designing, scaffolding, running, and auditing read-only remote-query CLIs and secure API keys for AI agents, including a voice-agent low-latency fast path (local command index, preflight validation, hard --budget-ms deadline, --prefer-snapshot instant reply, stale snapshot fallback, 512-byte briefs) and a Tier-1 credential-injecting proxy with conditional-cache (ETag/304) support and pinned User-Agent.",
   "license": "MIT",
   "author": "Technoetic",
   "homepage": "https://github.com/Technoetic/agent-cli-kit",

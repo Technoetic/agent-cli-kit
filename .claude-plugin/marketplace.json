@@ -9,7 +9,7 @@
       "name": "agent-cli-kit",
       "source": "./",
       "description": "Design, scaffold, run, and audit read-only remote-query CLIs and 70-byte CRC32/HMAC API keys for AI agents (36 static controls).",
-      "version": "0.6.0"
+      "version": "0.7.0"
     }
   ]
 }

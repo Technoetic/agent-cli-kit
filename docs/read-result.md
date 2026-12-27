@@ -90,12 +90,13 @@ Call quotas count **one per call**, not per page or per row. `createCallBudget()
 - `200` with a valid `ETag` and payload ≤ 512 KiB replaces the entry for that URL.
 - Unreadable/invalid cache files fail closed with exit `78` (`CACHE_FILE_UNREADABLE`, `CACHE_FILE_INVALID`, `CACHE_FILE_TOO_LARGE`, `CACHE_FILE_UNWRITABLE`).
 
-## Voice-agent options (v0.6.0, all opt-in, same v3 contract)
+## Voice-agent options (v0.6.0–v0.7.0, all opt-in, same v3 contract)
 
 `--voice`, `--budget-ms`, `--snapshot-file`, `--max-stale-sec`,
-`--voice-max-bytes`, and `--preflight-only` add a low-latency fast path for
-real-time conversational agents (see [docs/voice-agent.md](voice-agent.md) for
-the honest 1-second budget breakdown and benchmark).
+`--voice-max-bytes`, `--preflight-only`, and `--prefer-snapshot` add a
+low-latency fast path for real-time conversational agents (see
+[docs/voice-agent.md](voice-agent.md) for the honest 1-second budget breakdown
+and benchmark).
 
 - `--voice`: emit one `agent-cli-kit/voice/brief/v1` line (default ≤ 512 bytes:
   `headline`, `text`, `metrics`, `status`, `asOf`, `stale`, `ageSec`, `truncated`)
@@ -115,6 +116,16 @@ the honest 1-second budget breakdown and benchmark).
 - `--voice-max-bytes <n>` (requires `--voice`): brief byte cap `256..4096`.
 - `--preflight-only`: validate locally and print `{preflight:true,
   network_calls:0, command, options}` with zero network calls.
+- `--prefer-snapshot` (v0.7.0, requires `--snapshot-file`): when a snapshot for
+  the exact request URL is usable (`fresh`, or `stale` within `--max-stale-sec`),
+  return it immediately with **0 upstream calls** instead of waiting on the
+  network. JSON metadata and the voice brief carry `stale: true|false`,
+  `ageSec`, `snapshotUsed: true`, and — when stale — `refreshRecommended: true`
+  and `reason: "snapshot_preferred"` (JSON also carries `snapshotState`).
+  Missing, expired, mismatched (`request` differs), or option-incompatible
+  snapshots fall through to the upstream call under `--budget-ms` (or the
+  `--voice` default 500 ms); the budgeted call then behaves exactly as in
+  v0.6.0. `--telemetry` reports `calls: 0` when the snapshot answered.
 
 `describeReadCli()` adds `voice.profile` and `voice.index` (a compact read
 command index). Default v1/v2/v3 output stays byte-identical when none of these
