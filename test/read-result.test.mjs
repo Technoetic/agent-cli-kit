@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { spawn } from 'node:child_process';
 import http from 'node:http';
 import { scaffoldAgentCliProject } from '../lib/scaffold.mjs';
@@ -47,11 +47,11 @@ test('generated entry point: bounded JSON/NDJSON, pagination, schema, structured
       globalThis.fetch=(url,opts)=>{if(url.hostname!=='api.example.com'||opts.redirect!=='error'||opts.method!=='GET')throw Error('unexpected');
       return original('http://127.0.0.1:${server.address().port}'+url.pathname+url.search,opts);};`);
     const run=(...args)=>new Promise((resolve,reject)=>{
-      const child=spawn(process.execPath,['--import',preload,path.join(dir,'cli','read-cli.mjs'),...args],{env:{...process.env,NODE_USE_ENV_PROXY:'0',NO_PROXY:'127.0.0.1'}});
+      const child=spawn(process.execPath,['--import',pathToFileURL(preload).href,path.join(dir,'cli','read-cli.mjs'),...args],{env:{...process.env,NODE_USE_ENV_PROXY:'0',NO_PROXY:'127.0.0.1'}});
       let out='',err='';child.stdout.on('data',x=>out+=x);child.stderr.on('data',x=>err+=x);
       child.on('error',reject);child.on('close',code=>resolve({code,out,err}));
     });
-    for(const a of ['schema','--help']){const r=await run(a);assert.equal(r.code,0);assert.equal(JSON.parse(r.out).contract,'agent-cli-kit/read-result/v1');}
+    for(const a of ['schema','--help']){const r=await run(a);assert.equal(r.code,0,r.err);assert.equal(JSON.parse(r.out).contract,'agent-cli-kit/read-result/v1');}
     assert.equal(calls.length,0);
     for(const args of [['--token','secret'],['work-orders','list','--page-size','101'],['work-orders','list','--fields','secret'],['work-orders','get','..']]){
       const r=await run(...args);assert.equal(r.code,64);assert.equal(JSON.parse(r.out).exit_code,64);assert.ok(!r.out.includes('"secret"'));
