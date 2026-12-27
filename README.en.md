@@ -14,6 +14,8 @@ AI coding agents increasingly need to query remote operational systems (MES, ERP
 
 See the [4-layer read-only architecture diagram (SVG)](docs/architecture.svg).
 
+**v0.10.0:** Dated queries preserve requested/effective range and substitution evidence through cached JSON, NDJSON and voice briefs. Missing date coverage withholds numeric voice summaries. See [release notes](docs/releases/v0.10.0.md).
+
 ## Try a voice answer offline
 
 A single matching row with a quantity of `20` and unit `EA` produces **이십 개입니다.** in Korean. A confirmed zero produces **영 개입니다.** Missing, stale or ambiguous data produces no speech text. The example uses synthetic data and requires no account or network connection.
@@ -32,7 +34,7 @@ node bin/agent-cli-kit.mjs voice score --params-file examples/voice/score.json
 
 For calls, keep one Python 3.12 or Node.js worker warm. At 380 ms since speech end, the example allows 160 ms for lookup. The **1,000 ms target** covers the first correct quantity heard by the caller. Measuring it requires real audio timing. See the [voice integration guide](docs/voice-answers.md) for interruption handling, fresh data and testing.
 
-## What Ships in `v0.9.0`
+## What Ships in `v0.10.0`
 
 | Module / Command | What It Does | Key Standards & Guarantees |
 |---|---|---|

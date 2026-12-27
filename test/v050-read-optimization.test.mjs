@@ -281,7 +281,7 @@ test('read-result v3: --summary/--no-detail compact output, v1 remains byte-iden
   assert.equal(described.v3.contract, 'agent-cli-kit/read-result/v3');
   assert.ok(described.v3.opt_in_options['--summary']);
   assert.ok(described.v3.opt_in_options['--cache-file <path>']);
-  assert.deepEqual(described.v3.empty_reasons, ['not_loaded_yet', 'no_match']);
+  assert.deepEqual(described.v3.empty_reasons, ['not_loaded_yet', 'no_match', 'load_status_unknown']);
 
   const v1 = await runWith(['work-orders', 'list', '--fields', 'id'], () => jsonResponse(200, page()));
   assert.equal(v1.stdout, JSON.stringify({ ok: true, items: [{ id: '1' }], count: 1, truncated: false, next_cursor: null }) + '\n');
@@ -347,7 +347,7 @@ test('read-result v3: --size clamps, server filter/sort/scope/range tokens valid
 test('read-result v3: empty reason distinguishes not_loaded_yet from no_match', async () => {
   assert.equal(classifyEmptyReason({ requestedRange: { from: '2026-12-27', to: '2026-12-27' }, latestLoadedDate: '2026-12-26' }), 'not_loaded_yet');
   assert.equal(classifyEmptyReason({ requestedRange: { from: '2026-12-20', to: '2026-12-25' }, latestLoadedDate: '2026-12-26' }), 'no_match');
-  assert.equal(classifyEmptyReason({ requestedRange: { from: '2026-12-27', to: '2026-12-27' }, latestLoadedDate: null }), 'no_match');
+  assert.equal(classifyEmptyReason({ requestedRange: { from: '2026-12-27', to: '2026-12-27' }, latestLoadedDate: null }), 'load_status_unknown');
   assert.equal(classifyEmptyReason({}), 'no_match');
 
   const emptyBody = {

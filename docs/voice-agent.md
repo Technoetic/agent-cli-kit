@@ -375,3 +375,14 @@ With the labelled synthetic fast-profile external stages (RTT 40 + LLM 350 + TTS
   runtime timeout exists.
 - Voice briefs are English-labelled data fields; TTS wording and the spoken
   language remain the agent's responsibility.
+
+
+## v0.10.0 dated briefs
+
+For a read-result invocation with explicit date bounds or `--fresh`, the
+[date-basis contract](read-result.md#date-basis-across-snapshot-and-voice-v0100)
+keeps source date coverage and substitution distinct from snapshot age.
+Earlier and cached results say so in the text. Unknown/not-loaded date coverage
+withholds metrics; a small byte cap cannot erase mandatory date evidence.
+This does not change the v0.9.0 strict quantity adapter or establish real-call
+latency.
