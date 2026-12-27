@@ -1,0 +1,118 @@
+name: Publish Agent CLI Kit
+
+# Only a successful, repository-owned Verify run of an exact main push may publish.
+on:
+  workflow_run:
+    workflows: [Verify Agent CLI Kit]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: agent-cli-kit-release
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: >-
+      github.repository == 'Technoetic/agent-cli-kit' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      github.event.workflow_run.head_branch == 'main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+      - name: Confirm source and version
+        id: source
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERIFIED_SHA: ${{ github.event.workflow_run.head_sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$VERIFIED_SHA"
+          # Do not publish stale commits if main has advanced.
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$VERIFIED_SHA"
+          version=$(node -p 'require("./package.json").version')
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          tag="v$version"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          # An existing public release is never replaced. A draft from this exact
+          # commit may be resumed by the publication step.
+          if gh release view "$tag" --json isDraft,tagName > "$RUNNER_TEMP/current.json" 2>/dev/null; then
+            if [[ "$(jq -r .isDraft "$RUNNER_TEMP/current.json")" == false ]]; then
+              echo "publish=false" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          fi
+          test -f "docs/releases/$tag.md"
+          echo "publish=true" >> "$GITHUB_OUTPUT"
+      - name: Build and compare two archives
+        if: steps.source.outputs.publish == 'true'
+        run: |
+          npm run verify
+          node scripts/build-release.mjs "$RUNNER_TEMP/release"
+          node scripts/build-release.mjs "$RUNNER_TEMP/rebuild"
+          diff -r "$RUNNER_TEMP/release" "$RUNNER_TEMP/rebuild"
+          (cd "$RUNNER_TEMP/release" && sha256sum -c SHA256SUMS)
+      - name: Attest exact release files
+        if: steps.source.outputs.publish == 'true'
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: ${{ runner.temp }}/release/*
+      - name: Draft, verify and publish
+        if: steps.source.outputs.publish == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERIFIED_SHA: ${{ github.event.workflow_run.head_sha }}
+          TAG: ${{ steps.source.outputs.tag }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$VERIFIED_SHA"
+          for asset in "$RUNNER_TEMP/release/"*; do
+            gh attestation verify "$asset" --repo "$GITHUB_REPOSITORY" --source-digest "$VERIFIED_SHA" --source-ref refs/heads/main --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/release.yml"
+          done
+          # Create a repository-owned tag only after all verification gates pass.
+          existing=$(git ls-remote origin "refs/tags/$TAG" "refs/tags/$TAG^{}")
+          if [[ -z "$existing" ]]; then
+            obj=$(gh api "repos/$GITHUB_REPOSITORY/git/tags" -f tag="$TAG" -f message="Agent CLI Kit $TAG" -f object="$VERIFIED_SHA" -f type=commit --jq .sha)
+            gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$TAG" -f sha="$obj" >/dev/null
+          fi
+          git fetch --no-tags origin "refs/tags/$TAG:refs/tags/$TAG"
+          test "$(git rev-parse "$TAG^{commit}")" = "$VERIFIED_SHA"
+          # Draft upload is repeatable; unexpected/mismatched assets fail closed.
+          if ! gh release view "$TAG" --json isDraft >/dev/null 2>&1; then
+            gh release create "$TAG" --verify-tag --draft --title "Agent CLI Kit $TAG" --notes-file "docs/releases/$TAG.md"
+          fi
+          gh release view "$TAG" --json isDraft,body > "$RUNNER_TEMP/draft.json"
+          test "$(jq -r .isDraft "$RUNNER_TEMP/draft.json")" = true
+          node --input-type=module -e 'import fs from "node:fs";const d=JSON.parse(fs.readFileSync(process.argv[1]));if(d.body.trimEnd()!==fs.readFileSync(process.argv[2],"utf8").trimEnd())process.exit(1)' "$RUNNER_TEMP/draft.json" "docs/releases/$TAG.md"
+          for asset in "$RUNNER_TEMP/release/"*; do
+            name=$(basename "$asset")
+            if ! gh release view "$TAG" --json assets --jq '.assets[].name' | grep -Fxq "$name"; then
+              gh release upload "$TAG" "$asset"
+            fi
+          done
+          mkdir "$RUNNER_TEMP/download"
+          gh release download "$TAG" --dir "$RUNNER_TEMP/download"
+          diff -r "$RUNNER_TEMP/release" "$RUNNER_TEMP/download"
+          (cd "$RUNNER_TEMP/download" && sha256sum -c SHA256SUMS)
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$VERIFIED_SHA"
+          gh release edit "$TAG" --draft=false --latest
+          test "$(gh release view "$TAG" --json isDraft --jq .isDraft)" = false

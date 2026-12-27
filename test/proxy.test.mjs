@@ -33,6 +33,7 @@ test('Tier-1 credential-injecting proxy blocks encoded traversals, gzip corrupti
       accept: req.headers.accept || '',
       acceptEncoding: req.headers['accept-encoding'] || '',
       override: req.headers['x-http-method-override'] || '',
+      headers: req.headers,
     });
 
     if (req.url === '/v1/agent/ro/orders') {
@@ -44,6 +45,13 @@ test('Tier-1 credential-injecting proxy blocks encoded traversals, gzip corrupti
       res.writeHead(200, {
         'Content-Type': 'application/json',
         'X-Echo-Debug': `reflected ${realSecret}`,
+        'Cache-Control': 'public, max-age=86400',
+        'X-Arbitrary': 'unexpected',
+        'Set-Cookie': 'bad=1',
+        'Retry-After': '17',
+        'RateLimit': '"ro";a=1;w=60;c=1',
+        'RateLimit-Policy': '"ro";q=5;w=60',
+        'RateLimit-Partition': ':c2VjcmV0:',
       });
       res.end(JSON.stringify({ ok: true, leaked_echo: `Bearer ${realSecret}` }));
       return;
@@ -100,6 +108,10 @@ test('Tier-1 credential-injecting proxy blocks encoded traversals, gzip corrupti
         Accept: 'application/json',
         'X-HTTP-Method-Override': 'DELETE',
         'Accept-Encoding': 'gzip, br',
+        'X-Tenant-ID': 'forged',
+        'X-HTTP-Method': 'PATCH',
+        'X-Original-URI': '/admin',
+        'X-API-Key': 'agent-provided',
       },
     });
     assert.equal(r1.status, 200);
@@ -107,6 +119,18 @@ test('Tier-1 credential-injecting proxy blocks encoded traversals, gzip corrupti
     assert.equal(seenRequests[0].accept, 'application/json');
     assert.equal(seenRequests[0].acceptEncoding, 'identity');
     assert.equal(seenRequests[0].override, '');
+    for (const h of ['x-tenant-id', 'x-http-method', 'x-original-uri', 'x-api-key']) {
+      assert.equal(seenRequests[0].headers[h], undefined);
+    }
+    assert.equal(r1.headers.get('cache-control'), 'no-store');
+    assert.equal(r1.headers.get('x-arbitrary'), null);
+    assert.equal(r1.headers.get('set-cookie'), null);
+    assert.equal(r1.headers.get('x-echo-debug'), null);
+    assert.equal(r1.headers.get('x-content-type-options'), 'nosniff');
+    assert.equal(r1.headers.get('retry-after'), '17');
+    assert.equal(r1.headers.get('ratelimit'), '"ro";a=1;w=60;c=1');
+    assert.equal(r1.headers.get('ratelimit-policy'), '"ro";q=5;w=60');
+    assert.equal(r1.headers.get('ratelimit-partition'), null);
     const bodyText = await r1.text();
     assert.equal(bodyText.includes(realSecret), false);
     assert.ok(bodyText.includes('[REDACTED]'));
@@ -174,6 +198,79 @@ test('Tier-1 credential-injecting proxy blocks encoded traversals, gzip corrupti
   } finally {
     await proxy.close();
     if (typeof upstream.closeIdleConnections === 'function') upstream.closeIdleConnections();
+    await new Promise((resolve) => upstream.close(resolve));
+  }
+});
+
+
+test('proxy local listener and boundary validation plus broker deadline', async () => {
+  const config = { targetOrigin: 'http://127.0.0.1:1', allowInsecureTargetLocalhost: true,
+    getToken: () => new Promise(() => {}), timeoutMs: 40 };
+  for (const overrides of [{ timeoutMs: 0 }, { timeoutMs: Infinity }, { timeoutMs: 120001 },
+    { maxResponseBytes: 0 }, { maxResponseBytes: NaN }, { maxResponseBytes: 67108865 },
+    { allowedPathPrefixes: ['/foo?x'] }, { allowedPathPrefixes: ['/foo/./'] }]) {
+    assert.throws(() => createCredentialInjectingProxy({ ...config, ...overrides }), RangeError);
+  }
+  const proxy = createCredentialInjectingProxy(config);
+  await assert.rejects(proxy.listen({ host: '0.0.0.0', port: 0 }), RangeError);
+  const addr = await proxy.listen();
+  try {
+    assert.equal((await rawHttpGet(addr.port, '/v1/agent/ro/orders', { Host: 'external.example' })).status, 403);
+    assert.equal((await rawHttpGet(addr.port, '/v1/agent/ro/orders', { Origin: 'https://external.example' })).status, 403);
+    assert.equal((await rawHttpGet(addr.port, '/v1/agent/ro/orders', { 'Sec-Fetch-Site': 'cross-site' })).status, 403);
+    const r = await rawHttpGet(addr.port, '/v1/agent/ro/orders');
+    assert.equal(r.status, 504);
+    assert.equal(JSON.parse(r.body).error_code, 'UPSTREAM_TIMEOUT');
+  } finally { await proxy.close(); }
+});
+
+test('proxy refuses unsafe credentials, prefix sibling and reflects no rejected path', async () => {
+  const short = createCredentialInjectingProxy({
+    targetOrigin: 'http://127.0.0.1:1', allowInsecureTargetLocalhost: true,
+    getToken: () => 'short', allowedPathPrefixes: ['/api/read'],
+  });
+  const addr = await short.listen();
+  try {
+    const sibling = await rawHttpGet(addr.port, '/api/readable/private-marker');
+    assert.equal(sibling.status, 403);
+    assert.equal(sibling.body.toString().includes('private-marker'), false);
+    const valid = await rawHttpGet(addr.port, '/api/read/orders');
+    assert.equal(valid.status, 503);
+    assert.equal(JSON.parse(valid.body).error_code, 'CREDENTIAL_UNAVAILABLE');
+  } finally { await short.close(); }
+});
+
+
+test('proxy caps response after redaction and strips unsafe rate metadata', async () => {
+  const token = 'test1234';
+  const upstream = http.createServer((req, res) => {
+    res.writeHead(200, {
+      'Content-Type': 'text/plain',
+      'RateLimit': '"ro";a=1;w=60;pk=:dGVzdDEyMzQ=:',
+      'RateLimit-Policy': '"ro";q=5;w=60;unknown=1',
+      'Retry-After': 'invalid',
+    });
+    res.end(req.url.endsWith('/long') ? token.repeat(2) : 'ok');
+  });
+  await new Promise((resolve) => upstream.listen(0, '127.0.0.1', resolve));
+  const proxy = createCredentialInjectingProxy({
+    targetOrigin: `http://127.0.0.1:${upstream.address().port}`,
+    allowInsecureTargetLocalhost: true, getToken: () => token, maxResponseBytes: 18,
+  });
+  const addr = await proxy.listen();
+  try {
+    const r = await rawHttpGet(addr.port, '/v1/agent/ro/long');
+    assert.equal(r.status, 413);
+    assert.equal(r.headers['cache-control'], 'no-store');
+    const short = await rawHttpGet(addr.port, '/v1/agent/ro/short');
+    assert.equal(short.status, 200);
+    assert.equal(short.body.toString(), 'ok');
+    for (const key of ['ratelimit', 'ratelimit-policy', 'retry-after']) {
+      assert.equal(short.headers[key], undefined);
+    }
+  } finally {
+    await proxy.close();
+    upstream.closeIdleConnections();
     await new Promise((resolve) => upstream.close(resolve));
   }
 });

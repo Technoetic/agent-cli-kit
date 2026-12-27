@@ -3,23 +3,15 @@ import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import { hashFilterParams, signCursor, verifyCursor } from '../lib/cursor.mjs';
 
-test('canonical filter hashing is order-independent, distinguishes Dates, and handles undefined/functions cleanly', () => {
-  const h1 = hashFilterParams({ site: 'S1', status: 'OPEN', unused: undefined, fn: () => 1, nested: { b: 2, a: 1 } });
-  const h2 = hashFilterParams({ nested: { a: 1, b: 2 }, status: 'OPEN', site: 'S1' });
-  const h3 = hashFilterParams({ site: 'S2', status: 'OPEN' });
-  assert.equal(h1, h2);
-  assert.notEqual(h1, h3);
-  assert.ok(h1.startsWith('sha256:'));
-
-  // Distinct Date filters MUST produce distinct hashes (not "{}")
-  const hd1 = hashFilterParams({ from: new Date('2026-01-01T00:00:00.000Z') });
-  const hd2 = hashFilterParams({ from: new Date('2026-12-31T00:00:00.000Z') });
-  assert.notEqual(hd1, hd2);
-
-  // Arrays with undefined serialize as JSON null (never invalid "[1,,2]")
-  const ha1 = hashFilterParams({ list: [1, undefined, 2] });
-  const ha2 = hashFilterParams({ list: [1, null, 2] });
-  assert.equal(ha1, ha2);
+test('strict canonical JSON filter hashing rejects lossy values and retains order independence', () => {
+  assert.equal(hashFilterParams({site:'S1', nested:{b:2,a:1}}),hashFilterParams({nested:{a:1,b:2},site:'S1'}));
+  assert.notEqual(hashFilterParams({list:[1,null]}),hashFilterParams({list:[1]}));
+  for (const value of [NaN, Infinity, -0, 2**54, undefined, ()=>1, new Date(), [1,,2], Symbol(), 1n]) {
+    assert.throws(()=>hashFilterParams({value}));
+  }
+  assert.throws(()=>hashFilterParams({get value(){throw new Error('should never execute');}}),/JSON data/);
+  assert.throws(()=>hashFilterParams([]));
+  const cyclic={};cyclic.self=cyclic;assert.throws(()=>hashFilterParams(cyclic));
 });
 
 test('HMAC-signed Keyset cursor enforces binding, tamper resistance, and expiry', () => {
@@ -73,4 +65,20 @@ test('HMAC-signed Keyset cursor enforces binding, tamper resistance, and expiry'
   // Oversize or malformed cursor rejected
   assert.equal(verifyCursor('a'.repeat(3000), expected, cursorKey).code, 'CURSOR_INVALID');
   assert.equal(verifyCursor('not-two-parts', expected, cursorKey).code, 'CURSOR_INVALID');
+});
+
+
+test('cursor v2 rejects legacy signed ambiguity, invalid expiration and bindings', () => {
+  const key=crypto.randomBytes(32), now=1800000000000;
+  const payload={key_id:'KEY',route:'/orders',filter_hash:hashFilterParams({x:null}),
+    last_sort_key:['2026-12-27T03:18:44.918204Z','id'],snapshot_cutoff_utc:'2026-12-27T03:20:00.000000Z'};
+  const old=Buffer.from(JSON.stringify({...payload,v:1,exp:now+1000})).toString('base64url');
+  const legacy=old+'.'+crypto.createHmac('sha256',key).update(old).digest('base64url');
+  assert.equal(verifyCursor(legacy,payload,key,{now}).code,'CURSOR_VERSION_UNSUPPORTED');
+  for(const change of [{exp:null},{exp:now},{exp:now+600001},{key_id:7},{last_sort_key:NaN},{snapshot_cutoff_utc:'2026-02-31T03:20:00Z'},{filter_hash:'x'}])
+    assert.throws(()=>signCursor({...payload,...change},key,{now}));
+  for(const ttlMs of [0,-1,NaN,600001,0.5]) assert.throws(()=>signCursor(payload,key,{now,ttlMs}));
+  const cursor=signCursor(payload,key,{now});
+  assert.equal(verifyCursor(cursor,payload,key,{now:NaN}).code,'CURSOR_INVALID');
+  assert.equal(verifyCursor(cursor,payload,key,{now,maxBytes:Infinity}).code,'CURSOR_INVALID');
 });

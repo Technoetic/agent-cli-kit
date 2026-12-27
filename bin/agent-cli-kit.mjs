@@ -82,11 +82,11 @@ const COMMAND_SCHEMAS = Object.freeze({
   },
   audit: {
     description: 'Run static 24-control security audit (C01-C24) against an agent CLI/API/SQL codebase.',
-    usage: 'agent-cli-kit audit --project <dir> [--fail-on-finding]',
-    flags: ['--project', '--fail-on-finding'],
+    usage: 'agent-cli-kit audit --project <dir> [--fail-on-finding] [--fail-on-incomplete]',
+    flags: ['--project', '--fail-on-finding', '--fail-on-incomplete'],
   },
   scaffold: {
-    description: 'Generate a clean 24/24-passing starter read-only agent CLI + API + PostgreSQL Track A/B DDL + .gitleaks.toml project.',
+    description: 'Generate a bounded starter read-only agent CLI + API + PostgreSQL Track A/B DDL + .gitleaks.toml project.',
     usage: 'agent-cli-kit scaffold --out <dir> [--vendor agk] [--host api.example.com] [--resources work-orders,inventory] [--overwrite]',
     flags: ['--out', '--vendor', '--host', '--resources', '--overwrite'],
   },
@@ -458,7 +458,7 @@ export async function run(argv, io = {}) {
   }
 
   if (cmd === 'audit') {
-    const { flags, positionals } = parseFlags(rest, ['--project'], ['--fail-on-finding']);
+    const { flags, positionals } = parseFlags(rest, ['--project'], ['--fail-on-finding', '--fail-on-incomplete']);
     if (positionals.length > 0) throw usageError('EXTRA_ARG', 'Unexpected positional argument', 'Use --project <dir>.');
     if (!flags['--project']) throw usageError('MISSING_REQUIRED_FLAG', 'Missing --project', 'Flag --project <dir> is required.');
     const report = auditProject(flags['--project']);
@@ -466,6 +466,7 @@ export async function run(argv, io = {}) {
     if (flags['--fail-on-finding'] && report.findings_count > 0) {
       return EXIT_CODES.DATAERR;
     }
+    if (flags['--fail-on-incomplete'] && report.incomplete) return EXIT_CODES.TEMPFAIL;
     return EXIT_CODES.OK;
   }
 
