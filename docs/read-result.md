@@ -84,7 +84,7 @@ Call quotas count **one per call**, not per page or per row. `createCallBudget()
 
 ### ETag conditional cache (`--cache-file`)
 
-- Cache file JSON: `{ "contract": "agent-cli-kit/etag-cache/v1", "entries": { "<full URL>": { "etag", "lastModified", "payload", "storedAt" } } }`, written atomically with mode `0600`, at most 16 entries, file cap 1 MiB, cached payload cap 512 KiB.
+- Cache file JSON: `{ "contract": "agent-cli-kit/etag-cache/v1", "entries": { "<full URL>": { "etag", "lastModified", "payload", "storedAt" } } }`, written atomically with mode `0600` on POSIX (best-effort on Windows), at most 16 entries, file cap 1 MiB, cached payload cap 512 KiB.
 - Before the request, a valid cached ETag (RFC 9110 `"opaque"` or `W/"opaque"`, ≤ 256 bytes) is sent as `If-None-Match` (and `lastModified` as `If-Modified-Since`).
 - `304 Not Modified`: the cached payload is serialized through the normal path with `notModified: true` and `etag`, exit code `0`. A `304` with no cached payload fails with `CACHE_ENTRY_MISSING` (exit 65) — it never yields an empty success.
 - `200` with a valid `ETag` and payload ≤ 512 KiB replaces the entry for that URL.

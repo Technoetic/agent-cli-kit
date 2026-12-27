@@ -464,7 +464,9 @@ test('read-result v3: --cache-file uses ETag/If-None-Match, serves cached payloa
     const key = 'https://api.example.com/v1/agent/ro/work-orders?fields=id&page_size=25';
     assert.equal(saved.entries[key].etag, '"v1"');
     assert.deepEqual(saved.entries[key].payload.items, [{ id: '1' }]);
-    assert.equal(fs.statSync(cacheFile).mode & 0o077, 0, 'cache file must not be group/world readable');
+    if (process.platform !== 'win32') {
+      assert.equal(fs.statSync(cacheFile).mode & 0o077, 0, 'cache file must not be group/world readable on POSIX');
+    }
 
     const second = await runWith(args, () => new Response(null, { status: 304 }));
     assert.equal(second.exitCode, 0);
