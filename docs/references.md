@@ -109,13 +109,20 @@ All design decisions in `agent-cli-kit` trace back to primary specifications, se
 - **AWS CLI v2 pagination** https://docs.aws.amazon.com/cli/latest/userguide/cli-usage-pagination.html and **Google API Improvement Proposal AIP-158 (Pagination)** https://google.aip.dev/158 — bounded page size defaults (`clampPageSize()`, default 50, max 100) and explicit truncated/next-continuation metadata.
 - OWASP API1:2023 (BOLA) and SQL/API pagination guidance already listed above remain the basis for signed cursors and server-side filter tokens (`view`/`sort`/`scope`).
 
-## Roadmap (researched, not implemented in v0.5.0)
+## References absorbed in v0.6.0
+
+- **RFC 5861 (2007-05) — `stale-while-revalidate` / `stale-if-error`**: https://www.rfc-editor.org/rfc/rfc5861 — basis for the opt-in local `--snapshot-file` fallback (`stale: true`, `ageSec`, `refreshRecommended: true`, `reason: "deadline_exceeded"`) in `lib/voice.mjs` and read-result v3. Single-file local snapshot only; shared HTTP cache semantics remain roadmap.
+- **WHATWG DOM Standard — `AbortController` / `AbortSignal`**: https://dom.spec.whatwg.org/#aborting-ongoing-activities and **Node.js `AbortSignal.timeout()` / `AbortSignal.any()`**: https://nodejs.org/api/globals.html#static-method-abortsignaltimeout — basis for `runWithBudget()` hard deadlines, read-result `--budget-ms`, and audit control `C36`.
+- **OWASP API Security Top 10 (2023) `API4:2023` — Unrestricted Resource Consumption** (listed above) — extended basis for `C36` (unbounded `fetch()`) and hard `--budget-ms` deadlines.
+- **Anthropic Engineering — Writing effective tools for agents**: https://www.anthropic.com/engineering/writing-tools-for-agents — concise, local-first tool responses and fewer round trips; basis for the compact command index, local preflight validation, and ≤ 512-byte voice briefs.
+
+## Roadmap (researched, not implemented in v0.6.0)
 
 - IETF `draft-das-agent-network-egress-finality-00`: https://datatracker.ietf.org/doc/draft-das-agent-network-egress-finality/ — connection-generation-bound egress decisions; current SSRF guard is a pre-connect DNS check and does not pin the dialed address on the fetch path.
 - *Tracekit Box* (`arXiv:2610.38458`): https://arxiv.org/abs/2610.38458 — micro-VM egress decisions, post-resolution dial pinning, encoded secret masking.
 - *Tracekit* (`arXiv:2609.35659`): https://arxiv.org/abs/2609.35659 — per-run hash chains and offline verification bundles (Track B hash-chain completion).
 - *Agent Flight Recorder* (`arXiv:2609.01931`), *CapSeal* (`arXiv:2604.16762`), *Aegis OS* (`arXiv:2611.08516`), *MCP-Secure* (`doi:10.1109/OJCS.2026.3664314`) — hash-chain roots, capability-sealed credential mediation, socket-level local identity pinning.
-- RFC 9111 / RFC 5861 / RFC 8246 (`stale-while-revalidate` shared caching): https://www.rfc-editor.org/rfc/rfc9111 — v0.5.0 implements opt-in single-file ETag/304 reuse only; shared HTTP caching semantics remain roadmap.
+- RFC 9111 / RFC 5861 / RFC 8246 (`stale-while-revalidate` shared caching): https://www.rfc-editor.org/rfc/rfc9111 — v0.5.0 implements opt-in single-file ETag/304 reuse and v0.6.0 a single-file local voice snapshot fallback; shared HTTP caching semantics remain roadmap.
 - openmoat session taint (data labels, lethal-trifecta, encoded egress): https://openmoat.dev/docs/session-taint/ — outside a single-origin pinned proxy.
 - *MCP-SandboxScan* (`arXiv:2601.01241`), *Verifiable Manifest Signing* (`arXiv:2601.23132`), OWASP 3rd-party MCP server security guide 1.0: https://genai.owasp.org/resource/cheatsheet-a-practical-guide-for-securely-using-third-party-mcp-servers-1-0/ — dynamic MCP fuzzing (Docker/eBPF), manifest signatures, MCP gateway/registry.
 - OSS to evaluate later: `dyokto/laissez` (SPIFFE workload identity), `snyk/agent-scan`, `opengrep/opengrep`, `eclipse-biscuit/biscuit`, `animir/node-rate-limiter-flexible`, `connor4312/cockatiel`, `open-telemetry/semantic-conventions` — all heavy or external-infrastructure approaches, intentionally left out of the zero-dependency offline runtime.

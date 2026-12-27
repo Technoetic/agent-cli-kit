@@ -19,10 +19,12 @@ export function verifyDigest(actualBuf, expectedBuf) {
   return actualBuf.length === expectedBuf.length && crypto.timingSafeEqual(actualBuf, expectedBuf);
 }
 
+// C36 clean: every outbound fetch() carries an AbortSignal timeout bound.
 export async function fetchRemote(url, bearerHeader) {
   return fetch(url, {
     method: 'GET',
     redirect: 'error',
+    signal: AbortSignal.timeout(5000),
     headers: { Authorization: bearerHeader, Accept: 'application/json' },
   });
 }

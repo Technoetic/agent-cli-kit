@@ -1,8 +1,8 @@
 {
   "name": "agent-cli-kit",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "type": "module",
-  "description": "Zero-dependency toolkit and cross-host agent plugin (Claude Code, Codex, Antigravity) for designing, scaffolding, running, and auditing read-only remote-query CLIs and secure API keys for AI agents.",
+  "description": "Zero-dependency toolkit and cross-host agent plugin (Claude Code, Codex, Antigravity) for designing, scaffolding, running, and auditing read-only remote-query CLIs and secure API keys for AI agents, including a voice-agent low-latency fast path (local command index, preflight validation, hard --budget-ms deadline, stale snapshot fallback, 512-byte briefs).",
   "license": "MIT",
   "author": "Technoetic",
   "homepage": "https://github.com/Technoetic/agent-cli-kit",
@@ -35,7 +35,8 @@
     "./http-message-signature": "./lib/http-message-signature.mjs",
     "./idempotency": "./lib/idempotency.mjs",
     "./compact": "./lib/compact.mjs",
-    "./overview": "./lib/overview.mjs"
+    "./overview": "./lib/overview.mjs",
+    "./voice": "./lib/voice.mjs"
   },
   "scripts": {
     "test": "node scripts/check-manifest.mjs",
@@ -52,6 +53,8 @@
     "rfc9700",
     "rfc9457",
     "postgresql",
+    "voice-agent",
+    "low-latency",
     "claude-code-plugin",
     "codex-plugin",
     "antigravity-plugin"

@@ -90,6 +90,36 @@ Call quotas count **one per call**, not per page or per row. `createCallBudget()
 - `200` with a valid `ETag` and payload ≤ 512 KiB replaces the entry for that URL.
 - Unreadable/invalid cache files fail closed with exit `78` (`CACHE_FILE_UNREADABLE`, `CACHE_FILE_INVALID`, `CACHE_FILE_TOO_LARGE`, `CACHE_FILE_UNWRITABLE`).
 
+## Voice-agent options (v0.6.0, all opt-in, same v3 contract)
+
+`--voice`, `--budget-ms`, `--snapshot-file`, `--max-stale-sec`,
+`--voice-max-bytes`, and `--preflight-only` add a low-latency fast path for
+real-time conversational agents (see [docs/voice-agent.md](voice-agent.md) for
+the honest 1-second budget breakdown and benchmark).
+
+- `--voice`: emit one `agent-cli-kit/voice/brief/v1` line (default ≤ 512 bytes:
+  `headline`, `text`, `metrics`, `status`, `asOf`, `stale`, `ageSec`, `truncated`)
+  instead of read-result JSON; implies `--budget-ms 500`; conflicts with
+  `--format ndjson`. The full read-result payload contract is still validated
+  before the brief is built.
+- `--budget-ms <n>` (`1..60000`): hard deadline for the whole invocation (local
+  prep and a `--fresh` retry are included). The upstream request is aborted at
+  the deadline. With a usable snapshot the CLI exits `0` with `stale: true`,
+  `ageSec`, `refreshRecommended: true`, `reason: "deadline_exceeded"`;
+  otherwise it exits `75` `DEADLINE_EXCEEDED` with `reason: "deadline_exceeded"`.
+- `--snapshot-file <path>`: bounded (256 KiB) 0600 atomic snapshot of the last
+  successful raw payload, keyed to the exact request URL. `snapshotWritten` is
+  reported in JSON mode; a snapshot for a different request is never used.
+- `--max-stale-sec <n>` (requires `--snapshot-file`): snapshots older than `n`
+  seconds are `expired` and never returned (default `3600`, max `604800`).
+- `--voice-max-bytes <n>` (requires `--voice`): brief byte cap `256..4096`.
+- `--preflight-only`: validate locally and print `{preflight:true,
+  network_calls:0, command, options}` with zero network calls.
+
+`describeReadCli()` adds `voice.profile` and `voice.index` (a compact read
+command index). Default v1/v2/v3 output stays byte-identical when none of these
+flags are passed.
+
 ## Compaction helpers (`lib/compact.mjs`, `agent-cli-kit/compact`)
 
 | Export | Purpose |
@@ -143,5 +173,6 @@ No new exit codes. v3 keeps the `sysexits` contract: `0` success (including 304 
 - The CLI still returns at most one page per call and never auto-follows cursors; callers must respect `truncated`/`next_cursor` and call budgets.
 - `overview` server endpoints and server-side `view`/`sort`/`scope` implementations are deployment responsibilities; the kit supplies the contract, validation, and consistency verification only.
 - `--fresh` works only when the upstream returns a loaded-date field and the caller passes `--from`/`--to`; it re-requests at most once.
-- `--cache-file` is a single-file local cache with bounded entries; it is not a shared HTTP cache (`RFC 9111` `stale-while-revalidate` remains roadmap).
+- `--cache-file` is a single-file local cache with bounded entries; it is not a shared HTTP cache (`RFC 9111` shared `stale-while-revalidate` remains roadmap). `--snapshot-file` adds a single-file local stale-while-revalidate fallback for `--budget-ms`; it is keyed to the exact request URL and is non-fatal on write failure.
+- End-to-end 1 second latency is not guaranteed: `--budget-ms` bounds only the CLI's own wait and aborts the upstream at the deadline; upstream network/DB, LLM, and TTS remain outside CLI control. See [docs/voice-agent.md](voice-agent.md).
 - `--summary`/`--no-detail` transform only the documented keys; they do not scrub untrusted text (use `lib/scrubber.mjs` / `scrub` for Spotlighting).
