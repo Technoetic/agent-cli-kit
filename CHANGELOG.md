@@ -2,6 +2,16 @@
 
 All notable changes to `agent-cli-kit` are documented in this file.
 
+## [0.5.0] - 2026-12-27
+
+Read-optimization helpers for read-only agent CLIs (compaction, page-size clamp, empty-result reasons, latest-loaded-date fallback, grouped overview contract, call budget, ETag/304 cache, opt-in User-Agent) and two new audit controls. Zero runtime dependencies; every new runtime behavior is opt-in and default `read-result` v1 output, v2-only output, default proxy behavior, and default audit JSON stay compatible with v0.4.0.
+
+- **New modules (offline, zero dependencies):** `lib/compact.mjs` (`compactRow`, `compactResult`, `isPlaceholder`, `clampPageSize`, default placeholders `-`/`—`/`–`/`N/A`/`n/a`/`NA`, default page size 50 max 100, `TOTALS_RULE`); `lib/overview.mjs` (`buildOverviewResult` with `groups[]`/`topItems[]` `--top` cap/`alerts[]`/`truncated`/`totals`/`callCount`, `verifyTotalsConsistency` rejecting page-summed totals, `buildServerQueryParams`, `createCallBudget` charging once per call). Exported as `agent-cli-kit/compact` and `agent-cli-kit/overview`.
+- **Read-result v3 (opt-in flags only):** `--summary` (placeholder removal), `--no-detail`, `--size <n>` (clamped 1..100; conflicts with `--page-size`), `--view`/`--sort`/`--scope`, `--from`/`--to`, `--empty-reason` (`reason: not_loaded_yet|no_match`, `latestLoadedDate`, `latestLoadedAt`, `requestedRange`), `--fresh` (one fallback re-request at the latest loaded date, always exposes actual `asOf`/`effectiveRange`/`substituted`), `--telemetry` (`latencyMs`, `rowsScanned`, `calls`), `--cache-file` (ETag/`If-None-Match`, cached payload on 304 with `notModified: true`, exit 78 on bad cache). Helpers `resolveFreshBasis`, `classifyEmptyReason` exported.
+- **Transport:** `DEFAULT_USER_AGENT`, `validateUserAgent`, opt-in `buildSafeFetchOptions({ userAgent })` (adds `User-Agent` only when supplied), `parseEtagHeader`, `buildConditionalHeaders`, bounded `createEtagCache`; scaffolded CLI now passes an explicit vendor User-Agent.
+- **Controls C34-C35 (static audit is now 35 controls):** `C34` flags fixed `pageSize`/`page_size`/`per_page` literals below 25; `C35` flags unbounded cursor loops (`while (true|1|hasMore|next_cursor|...)`, `for (;;)`) in files following `next_cursor`/`nextPage`/`has_more`/`nextToken` without a page/call budget token. `examples/good-service` 0 findings with both controls measured; `examples/bad-service` triggers 35/35; parity enforces 35.
+- **Docs & benchmark:** new `docs/read-result.md`, updated `docs/controls.md`, `docs/exit-codes.md`, `docs/references.md`, README/llms/SECURITY/SKILL, host manifests 0.5.0; `scripts/bench-read-optimization.mjs` (offline synthetic: 4-group briefing 8→1 calls and 10,820→1,538 bytes; summary detail 3,767→165 bytes). See `docs/releases/v0.5.0.md`.
+
 ## [0.4.0] - 2026-12-27
 
 Runtime boundary hardening, MCP tool pinning, PostgreSQL `search_path` control, and BioQ/AstroQ offline read-result contracts. Zero runtime dependencies; every new runtime behavior is opt-in and default `audit`/`read-result`/`proxy` output stays compatible with v0.3.0.

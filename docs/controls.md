@@ -1,6 +1,6 @@
-# Security & Design Controls (`C01`–`C33`)
+# Security & Design Controls (`C01`–`C35`)
 
-`agent-cli-kit audit --project <dir>` statically inspects JavaScript, TypeScript, SQL, JSON, TOML, and YAML files against the 33 controls below. Each finding reports `control_id`, `category`, `severity`, `file`, `line`, a redacted `snippet`, and `detail`.
+`agent-cli-kit audit --project <dir>` statically inspects JavaScript, TypeScript, SQL, JSON, TOML, and YAML files against the 35 controls below. Each finding reports `control_id`, `category`, `severity`, `file`, `line`, a redacted `snippet`, and `detail`.
 
 ## CLI Surface (`C01`–`C04`)
 
@@ -80,6 +80,15 @@
 | `C32` | `high` | Every `SECURITY DEFINER` function must declare `SET search_path` ending in `pg_temp` (e.g. `SET search_path = pg_catalog, pg_temp`). Missing `SET search_path`, `SET search_path = pg_catalog`, or `SET search_path = ''` are violations. A standalone `ALTER FUNCTION ... SET search_path` is paired lexically by function name only; verify effective `proconfig` at runtime | CVE-2026-100402, CVE-2026-136498, thebuild.com `search_path` audit query |
 | `C33` | `medium` | `mcp.json` stdio servers must not run mutable package runners (`npx`, `uvx`, `pnpm dlx`/`npm exec`, `bunx`, `yarn dlx`, `pipx run`) without an exact version pin (`pkg@x.y.z`, `pkg==x.y.z`); `@latest` dist-tags, `git+`/`http(s)://` sources, and unpinned versions are violations | Beyond the Protocol (`arXiv:2506.02040`), MCPGuard (`arXiv:2510.23673`), Agent Plugins 1.0 `mcp.json` |
 
+## Client Read Optimization (`C34`–`C35`)
+
+| ID | Severity | Control | Standard / Reference |
+|---|---|---|---|
+| `C34` | `medium` | Do not hard-code an undersized page size literal below 25 (`pageSize`/`page_size`/`per_page`/`perPage` assigned an integer `1..24`). Use a bounded default such as `clampPageSize()` (default 50, max 100) | OWASP API4:2023 Unrestricted Resource Consumption; read-result v3 `--size` |
+| `C35` | `medium` | Cursor auto-pagination loops must be bounded: a file that follows `next_cursor`/`nextCursor`/`nextPage`/`next_page`/`has_more`/`hasMore`/`nextToken`/`next_token` must not contain an unbounded loop (`while (true|1|hasMore|...|next_cursor)` or `for (;;)`) without a page/call budget token (`maxPages`, `max_pages`, `maxCalls`, `max_calls`, `callBudget`, `pageBudget`, `maxIterations`, ...). `C03` covers only the `--all` flag literal and SQL `OFFSET` | OWASP API4:2023; read-result v3 `--telemetry`/call budget |
+
+`C34`/`C35` are lexical candidate-scope checks: `examples/good-service` measures both clean via `clampPageSize()` and a `maxPages`-bounded loop, while `examples/bad-service` triggers both. A budget token anywhere in the same file clears `C35`; this is a heuristic, not proof of a runtime bound.
+
 SARIF output (`audit --format sarif`) renders the same findings as SARIF 2.1.0
 with sha256 `partialFingerprints` (rule + relative file + detail + occurrence,
 never source text or line number). `--baseline <sarif>` marks results
@@ -90,4 +99,4 @@ unchanged.
 
 ## Scope Limits
 
-Static analysis cannot verify live database role grants, PgBouncer startup-parameter allowlists, `EXPLAIN ANALYZE` index plans, or cloud ingress `Authorization: Bearer` header pass-through. A zero-finding result is not compliance. Audit v2 records `control_evidence` for all 33 controls (observed_violation, no_observed_violation for examined candidate scope, or unmeasured), `incomplete`, `incomplete_reasons` and `runtime_verification: not_run`. `C32` does not connect to PostgreSQL (run `SEARCH_PATH_AUDIT_SQL` from `lib/pg.mjs` as a DBA), and `C33` inspects only the committed `mcp.json`, not what a package runner downloads at execution time. `--fail-on-finding` exits 65; `--fail-on-incomplete` exits 75 for incomplete scope (findings take priority when both flags are set). Runtime fixture tests are independent, not part of a static result.
+Static analysis cannot verify live database role grants, PgBouncer startup-parameter allowlists, `EXPLAIN ANALYZE` index plans, or cloud ingress `Authorization: Bearer` header pass-through. A zero-finding result is not compliance. Audit v2 records `control_evidence` for all 35 controls (observed_violation, no_observed_violation for examined candidate scope, or unmeasured), `incomplete`, `incomplete_reasons` and `runtime_verification: not_run`. `C32` does not connect to PostgreSQL (run `SEARCH_PATH_AUDIT_SQL` from `lib/pg.mjs` as a DBA), and `C33` inspects only the committed `mcp.json`, not what a package runner downloads at execution time. `C34`/`C35` are lexical heuristics over JavaScript/TypeScript source text and cannot measure actual call volume or server-side page caps. `--fail-on-finding` exits 65; `--fail-on-incomplete` exits 75 for incomplete scope (findings take priority when both flags are set). Runtime fixture tests are independent, not part of a static result.

@@ -5,6 +5,7 @@ import { signCursor, verifyCursor, hashFilterParams } from '../../lib/cursor.mjs
 import { buildRateLimitHeaders } from '../../lib/ratelimit.mjs';
 import { redactSecrets, spotlightUntrustedData } from '../../lib/scrubber.mjs';
 import { createProblemDetails, PROBLEM_CONTENT_TYPE } from '../../lib/errors.mjs';
+import { clampPageSize } from '../../lib/compact.mjs';
 
 export function createPoolConfig(pgTypes) {
   return {
@@ -48,6 +49,24 @@ export function formatOptInNote(raw) {
 
 export function logSafe(logger, event) {
   logger.info(redactSecrets(JSON.stringify(event)).text);
+}
+
+// C34 clean: bounded default page size (50) with an explicit upper cap (100).
+export function defaultPageSize(requested) {
+  return clampPageSize(requested, { defaultSize: 50, maxSize: 100 });
+}
+
+// C35 clean: cursor following is capped by maxPages; remaining cursor is reported.
+export async function fetchBoundedPages(fetchPage, { maxPages = 5 } = {}) {
+  const rows = [];
+  let cursor = null;
+  for (let page = 0; page < maxPages; page++) {
+    const result = await fetchPage(cursor);
+    rows.push(...result.items);
+    cursor = result.next_cursor;
+    if (!cursor) break;
+  }
+  return { rows, truncated: Boolean(cursor) };
 }
 
 export { signCursor, verifyCursor, hashFilterParams };
