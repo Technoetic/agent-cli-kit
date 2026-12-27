@@ -1,8 +1,8 @@
 {
   "name": "agent-cli-kit",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "type": "module",
-  "description": "Zero-dependency toolkit and cross-host agent plugin (Claude Code, Codex, Antigravity) for designing, scaffolding, running, and auditing read-only remote-query CLIs and secure API keys for AI agents, including a voice-agent low-latency fast path (local command index, preflight validation, hard --budget-ms deadline, --prefer-snapshot instant reply, stale snapshot fallback, 512-byte briefs) and a Tier-1 credential-injecting proxy with conditional-cache (ETag/304) support and pinned User-Agent.",
+  "description": "Zero-dependency toolkit and cross-host agent plugin (Claude Code, Codex, Antigravity) for designing, scaffolding, running, and auditing read-only remote-query CLIs and secure API keys for AI agents, including a voice-agent low-latency fast path (local command index, preflight validation, hard --budget-ms deadline, --prefer-snapshot instant reply, stale snapshot fallback, 512-byte briefs), a resident loopback IPC voice daemon (RAM LRU cache, stale-while-revalidate singleflight refresh, 1,000 ms turn budget allocator), and a Tier-1 credential-injecting proxy with conditional-cache (ETag/304) support and pinned User-Agent.",
   "license": "MIT",
   "author": "Technoetic",
   "homepage": "https://github.com/Technoetic/agent-cli-kit",
@@ -36,7 +36,8 @@
     "./idempotency": "./lib/idempotency.mjs",
     "./compact": "./lib/compact.mjs",
     "./overview": "./lib/overview.mjs",
-    "./voice": "./lib/voice.mjs"
+    "./voice": "./lib/voice.mjs",
+    "./voice-daemon": "./lib/voice-daemon.mjs"
   },
   "scripts": {
     "test": "node scripts/check-manifest.mjs",
@@ -54,6 +55,7 @@
     "rfc9457",
     "postgresql",
     "voice-agent",
+    "voice-daemon",
     "low-latency",
     "claude-code-plugin",
     "codex-plugin",
