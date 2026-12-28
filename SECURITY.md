@@ -17,8 +17,8 @@ The optional Python reader lives in the trusted process. It sends a fixed JSON P
 
 ## Reporting a Vulnerability
 
-Please report security vulnerabilities privately via GitHub Security Advisories for `Technoetic/agent-cli-kit`:
-https://github.com/Technoetic/agent-cli-kit/security/advisories/new
+Please report security vulnerabilities privately via GitHub Security Advisories for `Technoetic/cli-kit`:
+https://github.com/Technoetic/cli-kit/security/advisories/new
 
 Do **not** open a public GitHub issue for suspected vulnerabilities in key generation, checksum verification, HMAC verification, cursor signing, credential-injecting proxy isolation, loopback voice daemon authentication, or static audit bypasses.
 

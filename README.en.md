@@ -4,7 +4,7 @@
 
 **Zero-dependency Node.js toolkit & cross-host plugin (Claude Code · Codex · Antigravity)** — design, scaffold, run, and statically audit read-only remote-query CLIs and 70-byte API keys for AI agents.
 
-[![Verify CI](https://github.com/Technoetic/agent-cli-kit/actions/workflows/verify.yml/badge.svg)](https://github.com/Technoetic/agent-cli-kit/actions/workflows/verify.yml) ![Node.js >= 22.16.0](https://img.shields.io/badge/node-%3E%3D22.16.0-339933) ![Zero runtime dependencies](https://img.shields.io/badge/dependencies-0-0E7490) ![42 static controls](https://img.shields.io/badge/controls-42%20(C01--C42)-1D4ED8) ![MIT License](https://img.shields.io/badge/license-MIT-475569)
+[![Verify CI](https://github.com/Technoetic/cli-kit/actions/workflows/verify.yml/badge.svg)](https://github.com/Technoetic/cli-kit/actions/workflows/verify.yml) ![Node.js >= 22.16.0](https://img.shields.io/badge/node-%3E%3D22.16.0-339933) ![Zero runtime dependencies](https://img.shields.io/badge/dependencies-0-0E7490) ![42 static controls](https://img.shields.io/badge/controls-42%20(C01--C42)-1D4ED8) ![MIT License](https://img.shields.io/badge/license-MIT-475569)
 
 ---
 
@@ -14,7 +14,7 @@ AI coding agents increasingly need to query remote operational systems (MES, ERP
 
 See the [4-layer read-only architecture diagram (SVG)](docs/architecture.svg).
 
-**[v0.12.1](docs/releases/v0.12.1.md)** uses **CLI Kit** as the product name throughout. Keep using `agent-cli-kit` for installation, imports and commands.
+**[v0.12.2](docs/releases/v0.12.2.md)** moves the repository to [Technoetic/cli-kit](https://github.com/Technoetic/cli-kit). The package name, plugin IDs and command remain `agent-cli-kit`. For a previous clone, run `git remote set-url origin https://github.com/Technoetic/cli-kit.git`.
 
 **v0.12.0:** Defends against 2026 PostgreSQL/MCP/Skill CVEs (`PG_PRIVILEGE_AUDIT_SQL`, NUL-byte guard, upgraded `C27`/`C31`, new `C41`–`C42` for 42 controls), hardens broker/SSRF conformance (non-canonical IPv4/NAT64, duplicate smuggling headers, `Content-Disposition`), adds offline MCP `2026-07-28` OAuth 2.1/CIMD validators, extended pinning + Skill bundle pinning + static `mcp-pin scan`, deepens BioQ/AstroQ epistemic/grounding contracts & `landrun` template, adds Heartbeat multi-slot speculative voice + backchannel/rendered-audio parity (Node & Python 3.12), and adds DPoP RFC 9864 `Ed25519` / RFC 9964 `ML-DSA-65` agility. See [release notes](docs/releases/v0.12.0.md).
 **v0.11.0:** Hardens the Tier-1 proxy (single-resolution dial pinning, encoded secret redaction, wrong-location sentinel 403, 204 handling), adds tamper-evident Merkle audit chains, expands static auditing to 40 controls (`C01`–`C40`), deepens epistemic/SSE contracts, adds ETUDE/ToolTweak MCP pinning & collisions, ships RFC 9449 DPoP & ML-DSA-65/87 agility, and adds lossless speculative voice prefetch & barge-in across Node.js and Python 3.12. See [release notes](docs/releases/v0.11.0.md).
@@ -37,7 +37,7 @@ node bin/agent-cli-kit.mjs voice score --params-file examples/voice/score.json
 
 For calls, keep one Python 3.12 or Node.js worker warm. At 380 ms since speech end, the example allows 160 ms for lookup. The **1,000 ms target** covers the first correct quantity heard by the caller. Measuring it requires real audio timing. See the [voice integration guide](docs/voice-answers.md) for interruption handling, fresh data and testing.
 
-## What Ships in `v0.12.1`
+## What Ships in `v0.12.2`
 
 | Module / Command | What It Does | Key Standards & Guarantees |
 |---|---|---|
@@ -78,8 +78,8 @@ agk_ro_live_7K4M2Q9P_iaoGin5eh273FhlUeDSgoNmNEenBBoYUzHJMxwgsgJS19n66C
 Requires **Node.js `>=22.16.0`** (zero `npm install` dependencies).
 
 ```bash
-git clone https://github.com/Technoetic/agent-cli-kit.git
-cd agent-cli-kit
+git clone https://github.com/Technoetic/cli-kit.git
+cd cli-kit
 
 # 1. Run full test suite & doc/code parity gate
 npm run verify

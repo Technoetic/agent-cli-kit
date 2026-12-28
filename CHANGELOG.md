@@ -2,6 +2,11 @@
 
 All notable changes to CLI Kit (`agent-cli-kit`) are documented in this file.
 
+## [0.12.2] - 2026-12-29
+
+- Moved the repository to [Technoetic/cli-kit](https://github.com/Technoetic/cli-kit) and updated clone instructions, GitHub Actions, plugin and package links, the security contact, SARIF metadata and the URL in the default User-Agent.
+- Kept `agent-cli-kit` as the command, package and plugin ID. See [the migration notes](docs/releases/v0.12.2.md) for existing clones and exact User-Agent allowlists.
+
 ## [0.12.1] - 2026-12-28
 
 - Standardized the product name **CLI Kit** across documentation, diagrams, plugin listings, GitHub Actions and release titles. Added checks for consistent display names and stable installation IDs.
@@ -118,7 +123,7 @@ Security boundaries, bounded AI-agent CLI result contracts, and measured static-
 - **P2:** All 24 static control IDs retained; observed violations, examined scope, and unmeasured controls are distinguished. Empty or unscannable scope is not a clean audit. Optional incomplete gate; redacted findings.
 - **Verification:** Cross-platform Node manifest/parity tests and actual generated DDL tests on disposable PostgreSQL 17 and 18 CI services. Repository-owned release workflow verifies the exact main commit, deterministic ZIP, SHA-256, and signed build provenance before publication.
 
-Migration and limitations: old v1 pagination cursors must be restarted, old Track B session-scope assumptions must be migrated to administrator-approved mappings, and revocation cache callers must supply authoritative expiry and a pre-lookup ticket after confirmed LISTEN. See the README and [migration notes](https://github.com/Technoetic/agent-cli-kit/blob/v0.2.0/docs/migration-v0.2.0.md). No production MES, database, network, or full prompt-injection resistance is certified. Credential proxy placement, privileges, and server-side authorization remain deployment responsibilities.
+Migration and limitations: old v1 pagination cursors must be restarted, old Track B session-scope assumptions must be migrated to administrator-approved mappings, and revocation cache callers must supply authoritative expiry and a pre-lookup ticket after confirmed LISTEN. See the README and [migration notes](https://github.com/Technoetic/cli-kit/blob/v0.2.0/docs/migration-v0.2.0.md). No production MES, database, network, or full prompt-injection resistance is certified. Credential proxy placement, privileges, and server-side authorization remain deployment responsibilities.
 
 ## [0.1.0] - 2026-12-27
 
