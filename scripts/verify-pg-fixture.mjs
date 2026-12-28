@@ -82,4 +82,7 @@ assert.equal(sql('SELECT session_user;', owner), 'app_owner');
 assert.equal(sql('SELECT count(*) FROM app.work_orders;', owner), '2');
 sql("DELETE FROM agent_api.agent_role_scopes WHERE login_role='agent_ro';");
 assert.equal(sql('SELECT count(*) FROM agent_api.v1_work_orders;', a), '0');
+assert.ok(typeof generated.privilege_audit_sql === 'string' && generated.privilege_audit_sql.includes('pg_read_server_files'));
+const privAuditOut = sql(generated.privilege_audit_sql, { label: 'PG_PRIVILEGE_AUDIT_SQL execution' });
+assert.ok(!privAuditOut.split(/\r?\n/).some((line) => line.startsWith('agent_ro|')), 'agent_ro must not appear in over-privileged role audit');
 console.log(`PASS: PostgreSQL ${version} generated Track B DDL + authenticated login/tenant/privilege controls.`);

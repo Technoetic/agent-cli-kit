@@ -498,7 +498,7 @@ test('read-result v3: --cache-file uses ETag/If-None-Match, serves cached payloa
 test('C34/C35 flag undersized fixed page sizes and unbounded cursor loops; fixtures stay parity-clean', () => {
   const controls = AUDIT_CONTROLS.map((c) => c.id);
   assert.ok(controls.includes('C34') && controls.includes('C35'));
-  assert.equal(AUDIT_CONTROLS.length, 40);
+  assert.equal(AUDIT_CONTROLS.length, 42);
 
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'agk-v050-audit-'));
   try {
@@ -520,7 +520,7 @@ test('C34/C35 flag undersized fixed page sizes and unbounded cursor loops; fixtu
 
   const good = auditProject(path.join(root, 'examples/good-service'));
   assert.equal(good.findings_count, 0, JSON.stringify(good.findings));
-  assert.equal(good.controls_total, 40);
+  assert.equal(good.controls_total, 42);
   assert.equal(good.control_evidence.find((c) => c.control_id === 'C34').status, 'no_observed_violation');
   assert.equal(good.control_evidence.find((c) => c.control_id === 'C35').status, 'no_observed_violation');
   const bad = auditProject(path.join(root, 'examples/bad-service'));

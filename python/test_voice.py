@@ -11,7 +11,9 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 sys.path.insert(0, str(HERE))
 from agent_cli_voice import (
+    BACKCHANNEL,
     BARGE_IN,
+    RENDERED,
     VoiceSession,
     answer_spec_key,
     parse_voice_json,
@@ -160,6 +162,133 @@ class Contract(unittest.TestCase):
         self.assertEqual(fallback_calls[0], 1)
         self.assertEqual(session.stats()["speculativeMisses"], 1)
 
+    def test_heartbeat_pool_backchannel_and_rendered_prefix(self):
+        with self.assertRaises(ValueError):
+            VoiceSession(max_speculative_slots=0)
+        with self.assertRaises(ValueError):
+            VoiceSession(max_speculative_slots=9)
+
+        now = [0.0]
+        session = VoiceSession(clock=lambda: now[0], max_speculative_slots=3)
+        s1 = dict(SPEC, id="PART-001")
+        s2 = dict(SPEC, id="PART-002")
+        s3 = dict(SPEC, id="PART-003")
+        s4 = dict(SPEC, id="PART-004")
+        r1 = dict(SAMPLE, rows=[dict(ROW, item="PART-001", available="11")])
+        r2 = dict(SAMPLE, rows=[dict(ROW, item="PART-002", available="22")])
+        r3 = dict(SAMPLE, rows=[dict(ROW, item="PART-003", available="33")])
+        r4 = dict(SAMPLE, rows=[dict(ROW, item="PART-004", available="44")])
+
+        fetches = {"PART-001": 0, "PART-002": 0, "PART-003": 0, "PART-004": 0}
+        def make_fetcher(item_id, resp):
+            def _fetch(ms, active):
+                fetches[item_id] += 1
+                return resp
+            return _fetch
+
+        h1 = session.speculate(s1, make_fetcher("PART-001", r1), max_age_ms=2000)
+        self.assertFalse(h1["coalesced"])
+        # Singleflight coalescing on identical key: zero extra fetch, moves s1 to MRU
+        h1_dup = session.speculate(s1, make_fetcher("PART-001", r1), max_age_ms=2000)
+        self.assertTrue(h1_dup["coalesced"])
+        self.assertEqual(session.stats()["speculativeCoalesced"], 1)
+
+        session.speculate(s2, make_fetcher("PART-002", r2), max_age_ms=2000)
+        session.speculate(s3, make_fetcher("PART-003", r3), max_age_ms=2000)
+        # Re-touch s1 so s2 becomes LRU, then insert s4 to evict s2 (keeping s3, s1, s4)
+        h1_touch = session.speculate(s1, make_fetcher("PART-001", r1), max_age_ms=2000)
+        self.assertTrue(h1_touch["coalesced"])
+        session.speculate(s4, make_fetcher("PART-004", r4), max_age_ms=2000)
+        self.assertEqual(session.stats()["speculativeCancelled"], 1)
+
+        now[0] = 0.05
+        fallback_calls = [0]
+        def fb(resp):
+            def _run(ms, current):
+                fallback_calls[0] += 1
+                return resp
+            return _run
+
+        # Commit s1 from multi-slot pool without fallback
+        turn1 = session.begin(100)
+        ans1 = turn1.commit_or_query(s1, fb(r1))
+        self.assertEqual(ans1["value"], "11")
+        self.assertEqual(fallback_calls[0], 0)
+        self.assertEqual(fetches["PART-001"], 1)
+
+        # Backchannel MUST NOT cancel turn or invalidate synthesis/playback gates
+        bc = turn1.record_backchannel("  네  ", at_ms=210)
+        self.assertEqual(bc["contract"], BACKCHANNEL)
+        self.assertFalse(bc["cancelled"])
+        self.assertTrue(bc["turnActive"])
+        self.assertEqual(bc["text"], "네")
+        self.assertEqual(bc["atMs"], 210)
+        self.assertTrue(turn1.can_synthesize(ans1))
+        self.assertTrue(turn1.can_start_playback(ans1))
+        with self.assertRaises(ValueError):
+            turn1.record_backchannel("bad\nctrl")
+
+        # Rendered prefix commit tracks exact Unicode prefix without cancelling turn
+        partial = turn1.commit_rendered_prefix(3, at_ms=240)
+        self.assertEqual(partial["contract"], RENDERED)
+        self.assertTrue(partial["hadAcceptedAnswer"])
+        self.assertEqual(partial["spokenChars"], 3)
+        self.assertEqual(partial["durableText"], ans1["text"][:3])
+        self.assertFalse(partial["complete"])
+        self.assertTrue(partial["truncated"])
+        self.assertTrue(turn1.can_start_playback(ans1))
+
+        full = turn1.commit_rendered_prefix(999, at_ms=320)
+        self.assertEqual(full["durableText"], ans1["text"])
+        self.assertTrue(full["complete"])
+        self.assertFalse(full["truncated"])
+
+        # Commit s4 (still retained in pool) without fallback
+        turn2 = session.begin(100)
+        ans4 = turn2.commit_or_query(s4, fb(r4))
+        self.assertEqual(ans4["value"], "44")
+        self.assertEqual(fallback_calls[0], 0)
+
+        # s2 was LRU-evicted -> triggers fallback and increments speculativeMisses
+        turn3 = session.begin(100)
+        ans2 = turn3.commit_or_query(s2, fb(r2))
+        self.assertEqual(ans2["value"], "22")
+        self.assertEqual(fallback_calls[0], 1)
+        stats = session.stats()
+        self.assertEqual((stats["speculativeHits"], stats["speculativeMisses"], stats["speculativeCoalesced"]), (2, 1, 2))
+        self.assertEqual((stats["backchannels"], stats["renderedCommits"]), (1, 2))
+
+        # H-6 parity: handle.cancel() while commit_or_query is waiting must return "cancelled" (not "error")
+        gate = threading.Event()
+        entered = threading.Event()
+        def slow_spec(ms, active):
+            entered.set()
+            gate.wait(5)
+            return SAMPLE
+        s_cancel = VoiceSession(clock=lambda: 0.0, max_speculative_slots=2)
+        h_slow = s_cancel.speculate(SPEC, slow_spec, max_age_ms=2000)
+        self.assertTrue(entered.wait(3))
+        t_wait = s_cancel.begin(50)
+        out_wait = []
+        waiter = threading.Thread(target=lambda: out_wait.append(t_wait.commit_or_query(SPEC, lambda ms, cur: SAMPLE)))
+        waiter.start()
+        try:
+            threading.Event().wait(0.02)
+            h_slow["cancel"]()
+            waiter.join(5)
+        finally:
+            gate.set()
+        self.assertEqual(out_wait[0]["status"], "cancelled")
+
+        # VoiceTurn.cancel() and non-finite clock rejection in begin()
+        t_c = s_cancel.begin(50)
+        self.assertTrue(t_c.current())
+        t_c.cancel()
+        self.assertFalse(t_c.current())
+        bad_clk = VoiceSession(clock=lambda: float("nan"))
+        with self.assertRaises(ValueError):
+            bad_clk.begin(0)
+
     def test_isolated_cli(self):
         cmd = [sys.executable, "-I", "-B", str(HERE / "agent_cli_voice.py")]
         for name in ("answer", "plan", "score"):
@@ -200,19 +329,56 @@ class Contract(unittest.TestCase):
         ]
         plans = [dict(elapsedMs=n) for n in (0, 260, 380, 539, 540, 1000)]
         specs = [SPEC, dict(SPEC, locale="en"), dict(SPEC, unit="kg")]
+
+        # Build deterministic Python session lifecycle trace (Heartbeat pool + backchannel + rendered prefix + barge-in)
+        py_now = [0.0]
+        py_sess = VoiceSession(clock=lambda: py_now[0], max_speculative_slots=2)
+        h_a = py_sess.speculate(SPEC, lambda ms, active: SAMPLE, max_age_ms=2000)
+        h_dup = py_sess.speculate(SPEC, lambda ms, active: SAMPLE, max_age_ms=2000)
+        py_now[0] = 0.05
+        py_turn = py_sess.begin(120)
+        py_ans = py_turn.commit_or_query(SPEC, lambda ms, current: SAMPLE)
+        py_trace = dict(
+            coalesced=[h_a["coalesced"], h_dup["coalesced"]],
+            answer=py_ans,
+            backchannel=py_turn.record_backchannel("  uh-huh  ", at_ms=180),
+            renderedPartial=py_turn.commit_rendered_prefix(4, at_ms=220),
+            renderedFull=py_turn.commit_rendered_prefix(50, at_ms=260),
+            bargeIn=py_turn.record_barge_in(4, interrupted_at_ms=280),
+            stats=py_sess.stats(),
+        )
+
         src = """
 import {readFileSync} from 'node:fs';
 import {answerSpecKey,projectVoiceAnswer,planVoiceTurn,scoreVoiceTurns} from './lib/voice-answer.mjs';
-const [pairs,plans,scores,specs]=JSON.parse(readFileSync(0,'utf8'));
-console.log(JSON.stringify([pairs.map(a=>projectVoiceAnswer(...a)),plans.map(planVoiceTurn),scores.map(scoreVoiceTurns),specs.map(answerSpecKey)]));
+import {createVoiceSession} from './lib/voice-session.mjs';
+const [pairs,plans,scores,specs,spec0,sample0]=JSON.parse(readFileSync(0,'utf8'));
+let now=0;
+const sess=createVoiceSession({nowMs:()=>now,maxSpeculativeSlots:2});
+const hA=sess.speculate(spec0,async()=>sample0,{maxAgeMs:2000});
+const hDup=sess.speculate(spec0,async()=>sample0,{maxAgeMs:2000});
+now=50;
+const turn=sess.begin(120);
+const ans=await turn.commitOrQuery(spec0,async()=>sample0);
+const trace={
+  coalesced:[hA.coalesced,hDup.coalesced],
+  answer:ans,
+  backchannel:turn.recordBackchannel({text:'  uh-huh  ',atMs:180}),
+  renderedPartial:turn.commitRenderedPrefix({spokenChars:4,atMs:220}),
+  renderedFull:turn.commitRenderedPrefix({spokenChars:50,atMs:260}),
+  bargeIn:turn.recordBargeIn({spokenChars:4,interruptedAtMs:280}),
+  stats:sess.stats(),
+};
+console.log(JSON.stringify([pairs.map(a=>projectVoiceAnswer(...a)),plans.map(planVoiceTurn),scores.map(scoreVoiceTurns),specs.map(answerSpecKey),trace]));
 """
         result = subprocess.run(["node", "--input-type=module", "-e", src], cwd=ROOT, capture_output=True, check=True,
-                                input=json.dumps([pairs, plans, scores, specs]).encode())
+                                input=json.dumps([pairs, plans, scores, specs, SPEC, SAMPLE]).encode())
         self.assertEqual(json.loads(result.stdout),
                          [[project_voice_answer(*pair) for pair in pairs],
                           list(map(plan_voice_turn, plans)),
                           list(map(score_voice_turns, scores)),
-                          list(map(answer_spec_key, specs))])
+                          list(map(answer_spec_key, specs)),
+                          py_trace])
 
 
 class Response:

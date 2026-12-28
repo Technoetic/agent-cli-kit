@@ -38,7 +38,7 @@ test('CLI real subprocess end-to-end: doctor, forbidden --api-key, --params-file
   const d = runSubprocess(['doctor']);
   assert.equal(d.status, EXIT_CODES.OK);
   assert.equal(d.json.zero_external_runtime_deps, true);
-  assert.equal(d.json.controls_count, 40);
+  assert.equal(d.json.controls_count, 42);
 
   const f = runSubprocess(['key', 'verify', '--api-key', 'agk_ro_live_secret']);
   assert.equal(f.status, EXIT_CODES.USAGE);
@@ -64,7 +64,7 @@ test('CLI real subprocess end-to-end: doctor, forbidden --api-key, --params-file
 
     const bad = runSubprocess(['audit', '--project', 'examples/bad-service', '--fail-on-finding']);
     assert.equal(bad.status, EXIT_CODES.DATAERR);
-    assert.ok(bad.json.findings_count >= 40);
+    assert.ok(bad.json.findings_count >= 42);
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
