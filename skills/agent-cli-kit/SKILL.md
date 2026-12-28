@@ -35,7 +35,7 @@ Read `docs/voice-answers.md` for the contract. Use the three offline fixtures be
    ```bash
    node bin/agent-cli-kit.mjs schema
    ```
-2. **Audit an existing CLI/API/SQL repo against all 40 controls (`C01`–`C40`):**
+2. **Audit an existing CLI/API/SQL repo against all 42 controls (`C01`–`C42`):**
    ```bash
    node bin/agent-cli-kit.mjs audit --project <target-dir> --fail-on-finding
    ```
@@ -62,7 +62,14 @@ Read `docs/voice-answers.md` for the contract. Use the three offline fixtures be
 
 ## Honest Scope Limits
 
-- Static audit (`C01`–`C40`) checks source text only (including upgraded `C27` PG CVE-2025-1094 + PgBouncer 1.26.2, `C32`–`C36`, and new `C37` RLS `NULLIF`/materialized view grants, `C38` wildcard/DNS-rebinding local servers, `C39` Python `-I` isolation, and `C40` sensitive query-string payloads) and prints `scanned_files`, `skipped_files`, per-control evidence, and incomplete reasons. Use `--fail-on-incomplete` when the task requires measured scope. Always complement static checks with live PostgreSQL role tests, Ingress `Authorization` header pass-through checks, and `EXPLAIN ANALYZE` index verification.
+- Static audit (`C01`–`C42`) checks source text only (including upgraded `C27` PG CVE-2026-14666/120154 + `pg-protocol` 1.16.2 + PgBouncer 1.26.2, `C31` `pg_read_file`/`COPY PROGRAM`, `C32`–`C40`, `C41` `SKILL.md` prompt-override/hidden-Unicode/remote-pipe/persistence hygiene, and `C42` pre-trust `config.toml`/loader-env/workspace-relative binary exec) and prints `scanned_files`, `skipped_files`, per-control evidence, and incomplete reasons. Use `--fail-on-incomplete` when the task requires measured scope. Always complement static checks with live PostgreSQL role tests (`PG_PRIVILEGE_AUDIT_SQL`), Ingress `Authorization` header pass-through checks, and `EXPLAIN ANALYZE` index verification.
+
+## v0.12.0 Opt-In Extensions (PG 2026 CVEs, MCP 2026-07-28 Auth & Scanner, BioQ/AstroQ Contracts, Heartbeat Voice, DPoP RFC 9864/9964)
+
+- **PostgreSQL & broker hardening (`lib/pg.mjs`, `lib/transport.mjs`, `lib/proxy.mjs`):** `PG_PRIVILEGE_AUDIT_SQL` (also in `pg-sql` output), `assertNoPgNulBytes()` (CVE-2026-142201), non-canonical IPv4/NAT64 SSRF blocking, duplicate singleton smuggling-header rejection (`400 REQUEST_SMUGGLING_BLOCKED`), `Host` port validation, and upstream `Content-Disposition` stripping.
+- **MCP `2026-07-28` auth, Skill pinning & static scanner (`lib/transport.mjs`, `lib/mcp-pin.mjs`):** Offline `validateProtectedResourceMetadata()`, `validateClientIdMetadataUrl()`, `validateClientIdMetadataDocument()`, `verifyTokenAudienceAndIssuer()`; optional `prompts`/`resources`/`instructions` pinning in `signToolSnapshot()`/`verifyToolSnapshot()`; `pinSkillBundle()`/`verifySkillBundle()` (`mcp-pin sign|verify --skill-dir <dir>`); and static `detectSchemaRefRisks()`/`scanMcpSnapshot()` (`mcp-pin scan`).
+- **BioQ / AstroQ contracts & Landlock template (`lib/read-result.mjs`, `lib/overview.mjs`, `lib/scaffold.mjs`):** `extractClaimReadiness()`, `validateFilterEnum()`, `verifyGroundedNumbers()`, `buildMultiPanelSummary()`, extended `extractCacheHonesty()`/`normalizeFreshnessSnapshot()`/`classifyUpstreamFailure()` (`409 not_stored`, `503 restarting`/`upstream_quota`, `403 challenge_required`), and `scripts/run-landlock.sh` (`scaffold --include-installer`).
+- **Heartbeat speculative voice & DPoP agility (`lib/voice-session.mjs`, `python/agent_cli_voice.py`, `lib/dpop.mjs`):** Multi-slot speculative pool (`maxSpeculativeSlots` 1..8, singleflight coalescing), non-cancelling `recordBackchannel()`/`record_backchannel()`, `commitRenderedPrefix()`/`commit_rendered_prefix()`, RFC 9864 `Ed25519` and runtime-probed RFC 9964 `ML-DSA-65` DPoP (`detectDpopAlgorithms()` in `doctor`, `allowedAlgorithms` in `dpop verify`).
 
 ## v0.11.0 Opt-In Extensions (Security Hardening, Epistemic Contracts, DPoP/ML-DSA, Speculative Voice)
 

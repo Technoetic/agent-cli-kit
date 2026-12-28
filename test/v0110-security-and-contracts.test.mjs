@@ -330,7 +330,7 @@ test('PG preflight SQL exports and C27/C37-C40 static audit rules catch target a
   assert.equal(pgCli.json.tls_pqc_audit_sql, PG_TLS_PQC_AUDIT_SQL);
   assert.equal(pgCli.json.rls_policy_audit_sql, RLS_POLICY_AUDIT_SQL);
 
-  assert.equal(AUDIT_CONTROLS.length, 40);
+  assert.equal(AUDIT_CONTROLS.length, 42);
   const ids = AUDIT_CONTROLS.map((c) => c.id);
   for (const id of ['C37', 'C38', 'C39', 'C40']) assert.ok(ids.includes(id));
 
@@ -363,7 +363,7 @@ test('PG preflight SQL exports and C27/C37-C40 static audit rules catch target a
     assert.equal(badRep.by_control.C39, 2); // spawn python3 + mcp.json python3 without -I
     assert.equal(badRep.by_control.C40, 1); // ?smiles= in URL query
 
-    fs.writeFileSync(path.join(goodDir, 'compose.yml'), 'services:\n  db: postgres:17.4\n  pooler: pgbouncer:1.26.2\n', 'utf8');
+    fs.writeFileSync(path.join(goodDir, 'compose.yml'), 'services:\n  db: postgres:17.12\n  pooler: pgbouncer:1.26.2\n', 'utf8');
     fs.writeFileSync(path.join(goodDir, 'rls.sql'),
       "CREATE POLICY p1 ON app.orders FOR SELECT TO agk_ro USING (tenant_id = NULLIF(current_setting('app.tenant', true), ''));\n", 'utf8');
     fs.writeFileSync(path.join(goodDir, 'server.mjs'), [
@@ -657,7 +657,7 @@ test('ETUDE artifact pinning, ToolTweak collision detection, and CLI mcp-pin sig
   }
 });
 
-test('scaffold --include-installer generates hardened installer + atomic config-store and passes 40-control audit', async () => {
+test('scaffold --include-installer generates hardened installer + atomic config-store and passes 42-control audit', async () => {
   const tmpDir = makeTempDir('agk-scaffold-inst-');
   try {
     const cliRes = await runCli(['scaffold', '--out', tmpDir, '--vendor', 'ops', '--host', 'api.example.com', '--include-installer']);
@@ -671,7 +671,7 @@ test('scaffold --include-installer generates hardened installer + atomic config-
     assert.ok(installer.includes('sha256'));
     assert.ok(installer.trimEnd().endsWith('main "$@"'));
 
-    // Generated project passes all 40 controls with 0 findings
+    // Generated project passes all 42 controls with 0 findings
     const rep = auditProject(tmpDir);
     assert.equal(rep.findings_count, 0, JSON.stringify(rep.findings));
 

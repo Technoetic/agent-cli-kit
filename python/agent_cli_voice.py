@@ -16,6 +16,8 @@ ANSWER = "agent-cli-kit/voice/answer/v1"
 PLAN = "agent-cli-kit/voice/plan/v1"
 SCORE = "agent-cli-kit/voice/score/v1"
 BARGE_IN = "agent-cli-kit/voice/barge-in/v1"
+BACKCHANNEL = "agent-cli-kit/voice/backchannel/v1"
+RENDERED = "agent-cli-kit/voice/rendered/v1"
 _UNITS = {"EA": "개", "kg": "킬로그램", "g": "그램", "m": "미터",
           "mm": "밀리미터", "L": "리터", "BOX": "상자", "SET": "세트"}
 _FIELDS = {"id": "id", "unit": "unit", "value": "value"}
@@ -247,36 +249,65 @@ class _Speculation:
 
 class VoiceSession:
     """One per conversation. Corrections invalidate outstanding answers."""
-    def __init__(self, *, clock=time.monotonic, **options):
+    def __init__(self, *, clock=time.monotonic, max_speculative_slots=1, **options):
+        if type(max_speculative_slots) is not int or not 1 <= max_speculative_slots <= 8:
+            raise ValueError("max_speculative_slots must be an int in 1..8")
         plan_voice_turn({**options, "elapsedMs": 0})
         self._clock = clock
         self._options = options
+        self._max_speculative_slots = max_speculative_slots
         self._lock = threading.Lock()
         self._cond = threading.Condition(self._lock)
         self._revision = 0
-        self._pending_spec = None
+        # Heartbeat multi-slot speculative pool (arXiv:2610.26233): default 1 keeps
+        # single-slot behavior; 2..8 retains concurrent read-only prefetches with
+        # singleflight coalescing and LRU eviction.
+        self._spec_pool = {}
         self._stats = dict(
             speculations=0,
             speculativeHits=0,
             speculativeMisses=0,
             speculativeCancelled=0,
+            speculativeCoalesced=0,
             bargeIns=0,
+            backchannels=0,
+            renderedCommits=0,
         )
 
-    def _cancel_pending_spec_locked(self, count_cancel=True):
-        prev = self._pending_spec
-        self._pending_spec = None
-        if prev is not None:
-            if not prev.consumed and count_cancel:
-                self._stats["speculativeCancelled"] += 1
-            prev.cancelled = True
-            prev.done = True
-            self._cond.notify_all()
+    def _abort_spec_entry_locked(self, entry, count_cancel=True):
+        if entry is None:
+            return
+        if self._spec_pool.get(entry.key) is entry:
+            del self._spec_pool[entry.key]
+        if not entry.consumed and not entry.cancelled and count_cancel:
+            self._stats["speculativeCancelled"] += 1
+        entry.cancelled = True
+        entry.ok = False
+        entry.reason = "cancelled"
+        entry.value = None
+        entry.done = True
+        self._cond.notify_all()
+
+    def _prune_expired_specs_locked(self, now):
+        for k, entry in list(self._spec_pool.items()):
+            age_ms = (now - entry.started) * 1000
+            if entry.cancelled or not math.isfinite(age_ms) or age_ms < 0 or age_ms > entry.max_age_ms:
+                del self._spec_pool[k]
+                entry.cancelled = True
+                entry.ok = False
+                entry.reason = "cancelled"
+                entry.value = None
+                entry.done = True
+
+    def _cancel_all_specs_locked(self, count_cancel=True):
+        for entry in list(self._spec_pool.values()):
+            self._abort_spec_entry_locked(entry, count_cancel=count_cancel)
+        self._spec_pool.clear()
 
     def cancel(self):
         with self._lock:
             self._revision += 1
-            self._cancel_pending_spec_locked(count_cancel=True)
+            self._cancel_all_specs_locked(count_cancel=True)
             self._cond.notify_all()
 
     def stats(self):
@@ -293,11 +324,28 @@ class VoiceSession:
         started = self._clock()
         if not math.isfinite(started):
             raise ValueError("Invalid clock reading")
-        entry = _Speculation(key, started, max_age_ms)
         with self._lock:
-            self._cancel_pending_spec_locked(count_cancel=True)
+            self._prune_expired_specs_locked(started)
+            existing = self._spec_pool.get(key)
+            if (existing is not None and not existing.consumed and not existing.cancelled
+                    and (started - existing.started) * 1000 <= existing.max_age_ms):
+                del self._spec_pool[key]
+                self._spec_pool[key] = existing
+                self._stats["speculativeCoalesced"] += 1
+
+                def cancel_existing():
+                    with self._lock:
+                        self._abort_spec_entry_locked(existing, count_cancel=True)
+
+                return dict(key=key, coalesced=True, cancel=cancel_existing)
+
+            while len(self._spec_pool) >= self._max_speculative_slots:
+                oldest = next(iter(self._spec_pool.values()))
+                self._abort_spec_entry_locked(oldest, count_cancel=True)
+
+            entry = _Speculation(key, started, max_age_ms)
             self._stats["speculations"] += 1
-            self._pending_spec = entry
+            self._spec_pool[key] = entry
 
         def is_active():
             with self._lock:
@@ -332,19 +380,15 @@ class VoiceSession:
 
         def cancel_handle():
             with self._lock:
-                if self._pending_spec is entry:
-                    self._cancel_pending_spec_locked(count_cancel=True)
-                elif not entry.consumed and not entry.cancelled:
-                    self._stats["speculativeCancelled"] += 1
-                    entry.cancelled = True
-                    entry.done = True
-                    self._cond.notify_all()
+                self._abort_spec_entry_locked(entry, count_cancel=True)
 
-        return dict(key=key, cancel=cancel_handle)
+        return dict(key=key, coalesced=False, cancel=cancel_handle)
 
     def begin(self, elapsed_ms):
         plan = plan_voice_turn({**self._options, "elapsedMs": elapsed_ms})
         start = self._clock()
+        if not math.isfinite(start):
+            raise ValueError("Invalid clock reading")
         with self._lock:
             self._revision += 1
             self._cond.notify_all()
@@ -362,6 +406,12 @@ class VoiceTurn:
     def current(self):
         with self._session._lock:
             return self._session._revision == self._revision
+
+    def cancel(self):
+        with self._session._lock:
+            if self._session._revision == self._revision:
+                self._session._revision += 1
+                self._session._cond.notify_all()
 
     def _elapsed(self):
         delta = self._session._clock() - self._start
@@ -424,20 +474,28 @@ class VoiceTurn:
                 return withheld("already_requested")
             budget = self.remaining()["lookupMs"]
             if not budget:
-                self._session._cancel_pending_spec_locked(count_cancel=True)
+                if self._session._max_speculative_slots == 1:
+                    self._session._cancel_all_specs_locked(count_cancel=True)
                 return withheld("deadline_exceeded")
             self._issued = True
-            pending = self._session._pending_spec
-            self._session._pending_spec = None
+            pending = self._session._spec_pool.pop(key, None)
             if pending is not None:
                 pending.consumed = True
+            elif self._session._spec_pool:
+                if self._session._max_speculative_slots == 1:
+                    for prev in list(self._session._spec_pool.values()):
+                        self._session._spec_pool.pop(prev.key, None)
+                        prev.consumed = True
+                        prev.cancelled = True
+                        prev.done = True
+                    self._session._cond.notify_all()
+                self._session._stats["speculativeMisses"] += 1
 
         if pending is not None:
             age_ms = (self._session._clock() - pending.started) * 1000
             with self._session._lock:
                 not_cancelled = not pending.cancelled
-            matched = (not_cancelled and pending.key == key
-                       and math.isfinite(age_ms) and 0 <= age_ms <= pending.max_age_ms)
+            matched = (not_cancelled and math.isfinite(age_ms) and 0 <= age_ms <= pending.max_age_ms)
             if matched:
                 deadline_wall = time.monotonic() + (budget / 1000)
                 with self._session._lock:
@@ -511,6 +569,49 @@ class VoiceTurn:
             spokenPrefix=spoken_prefix,
             truncated=clamped < total_chars,
             interruptedAtMs=interrupted_at_ms,
+        )
+
+    def record_backchannel(self, text="", at_ms=None):
+        """Record listener backchannel without cancelling the active turn."""
+        if not isinstance(text, str) or len(text) > 64 or any(ord(c) < 32 or ord(c) == 127 for c in text):
+            raise ValueError("backchannel text must be a printable str of at most 64 chars")
+        if at_ms is not None and (type(at_ms) is not int or not 0 <= at_ms <= 600000):
+            raise ValueError("at_ms must be None or an int in 0..600000")
+        with self._session._lock:
+            turn_active = self._session._revision == self._revision
+            self._session._stats["backchannels"] += 1
+        return dict(
+            contract=BACKCHANNEL,
+            revision=self._revision,
+            cancelled=False,
+            turnActive=turn_active,
+            text=text.strip(),
+            atMs=at_ms,
+        )
+
+    def commit_rendered_prefix(self, spoken_chars, at_ms=None):
+        """Commit only client-confirmed rendered audio prefix into durable history."""
+        if type(spoken_chars) is not int or not 0 <= spoken_chars <= 100000:
+            raise ValueError("spoken_chars must be an int in 0..100000")
+        if at_ms is not None and (type(at_ms) is not int or not 0 <= at_ms <= 600000):
+            raise ValueError("at_ms must be None or an int in 0..600000")
+        with self._session._lock:
+            had_accepted = self._accepted is not None
+            text = self._accepted["text"] if had_accepted else ""
+            self._session._stats["renderedCommits"] += 1
+        total_chars = len(text)
+        clamped = min(spoken_chars, total_chars)
+        durable_text = text[:clamped]
+        return dict(
+            contract=RENDERED,
+            revision=self._revision,
+            hadAcceptedAnswer=had_accepted,
+            spokenChars=clamped,
+            totalChars=total_chars,
+            durableText=durable_text,
+            complete=had_accepted and clamped == total_chars,
+            truncated=clamped < total_chars,
+            atMs=at_ms,
         )
 
     def can_synthesize(self, answer):

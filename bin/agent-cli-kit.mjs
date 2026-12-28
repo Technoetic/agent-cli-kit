@@ -21,6 +21,7 @@ import { hashFilterParams, signCursor, verifyCursor } from '../lib/cursor.mjs';
 import { encodeSecretVariants, redactSecrets, scrubUntrustedText, spotlightUntrustedData } from '../lib/scrubber.mjs';
 import { buildRateLimitHeaders, parseRateLimitHeader } from '../lib/ratelimit.mjs';
 import {
+  PG_PRIVILEGE_AUDIT_SQL,
   PG_STATS_EXT_AUDIT_SQL,
   PG_TLS_PQC_AUDIT_SQL,
   RLS_POLICY_AUDIT_SQL,
@@ -33,14 +34,18 @@ import { assertNoForbiddenCliFlags } from '../lib/transport.mjs';
 import { createCredentialInjectingProxy } from '../lib/proxy.mjs';
 import { AUDIT_CONTROLS, auditProject } from '../lib/audit.mjs';
 import { createAuditChain, verifyAuditChain } from '../lib/audit-chain.mjs';
-import { verifyDpopProof } from '../lib/dpop.mjs';
+import { detectDpopAlgorithms, verifyDpopProof } from '../lib/dpop.mjs';
 import { detectSignatureAlgorithms } from '../lib/http-message-signature.mjs';
 import { scaffoldAgentCliProject } from '../lib/scaffold.mjs';
 import { buildSarifReport } from '../lib/sarif.mjs';
 import {
+  SKILL_PIN_SCHEMA,
   classifyToolCapabilities,
   detectToolCollisions,
+  pinSkillBundle,
+  scanMcpSnapshot,
   signToolSnapshot,
+  verifySkillBundle,
   verifyToolSnapshot,
 } from '../lib/mcp-pin.mjs';
 import { buildCommandIndex } from '../lib/voice.mjs';
@@ -71,7 +76,7 @@ const COMMAND_SCHEMAS = Object.freeze({
     flags: ['--compact'],
   },
   doctor: {
-    description: 'Verify Node.js runtime, UTF-8 non-TTY compatibility, signature algorithm availability, and zero-dependency integrity.',
+    description: 'Verify Node.js runtime, UTF-8 non-TTY compatibility, signature/DPoP algorithm availability, and zero-dependency integrity.',
     usage: 'agent-cli-kit doctor',
     flags: [],
   },
@@ -116,7 +121,7 @@ const COMMAND_SCHEMAS = Object.freeze({
     flags: ['--track', '--schema', '--table', '--view', '--columns', '--app-role', '--agent-role', '--tenant-column', '--db-name'],
   },
   audit: {
-    description: 'Run static 40-control security audit (C01-C40) against an agent CLI/API/SQL/plugin codebase. --format sarif emits SARIF 2.1.0 with optional baseline/suppressions.',
+    description: 'Run static 42-control security audit (C01-C42) against an agent CLI/API/SQL/plugin/skill codebase. --format sarif emits SARIF 2.1.0 with optional baseline/suppressions.',
     usage: 'agent-cli-kit audit --project <dir> [--format json|sarif] [--baseline <sarif-file>] [--suppressions <json-file>] [--fail-on-finding] [--fail-on-incomplete]',
     flags: ['--project', '--format', '--baseline', '--suppressions', '--fail-on-finding', '--fail-on-incomplete'],
   },
@@ -126,14 +131,19 @@ const COMMAND_SCHEMAS = Object.freeze({
     flags: ['--file', '--receipt', '--public-key'],
   },
   'mcp-pin sign': {
-    description: 'Offline: pin MCP tools/list snapshot fingerprints (JCS + SHA-256) and optional local tool artifact hashes for rug-pull and supply-chain detection.',
-    usage: 'agent-cli-kit mcp-pin sign --tools <tools.json> [--server <name>] [--artifacts <dir>]',
-    flags: ['--tools', '--server', '--artifacts'],
+    description: 'Offline: pin MCP tools/prompts/resources/instructions snapshot fingerprints (JCS + SHA-256), optional local artifacts, or a --skill-dir bundle.',
+    usage: 'agent-cli-kit mcp-pin sign (--tools <tools.json> | --skill-dir <dir>) [--server <name>] [--artifacts <dir>]',
+    flags: ['--tools', '--skill-dir', '--server', '--artifacts'],
   },
   'mcp-pin verify': {
-    description: 'Offline: verify a live tools/list snapshot (and optional pinned artifacts) against a pin file (exit 65 on drift).',
-    usage: 'agent-cli-kit mcp-pin verify --pin <pin.json> (--tools <tools.json> | --params-stdin) [--artifacts <dir>]',
-    flags: ['--pin', '--tools', '--params-stdin', '--artifacts'],
+    description: 'Offline: verify a live MCP snapshot (and optional artifacts) or --skill-dir bundle against a pin file (exit 65 on drift).',
+    usage: 'agent-cli-kit mcp-pin verify --pin <pin.json> (--tools <tools.json> | --params-stdin | --skill-dir <dir>) [--artifacts <dir>]',
+    flags: ['--pin', '--tools', '--params-stdin', '--skill-dir', '--artifacts'],
+  },
+  'mcp-pin scan': {
+    description: 'Offline: static security/readiness scan of MCP tools, prompts, resources, and instructions for prompt-injection and JSON Schema $ref risks (exit 65 on findings).',
+    usage: 'agent-cli-kit mcp-pin scan (--tools <snapshot.json> | --params-stdin)',
+    flags: ['--tools', '--params-stdin'],
   },
   'mcp-pin capabilities': {
     description: 'Offline: classify tool capabilities into a closed enum and flag tools outside --allow-capability (exit 65 on over-privileged tools).',
@@ -146,7 +156,7 @@ const COMMAND_SCHEMAS = Object.freeze({
     flags: ['--tools', '--params-stdin', '--edit-distance', '--jaccard'],
   },
   'dpop verify': {
-    description: 'Offline: verify an RFC 9449 DPoP proof JWT (ES256/EdDSA) against method, URL, and optional thumbprint, access token hash, or nonce via --params-file or --params-stdin.',
+    description: 'Offline: verify an RFC 9449 DPoP proof JWT (ES256/EdDSA/Ed25519/ML-DSA-65) against method, URL, and optional thumbprint, access token hash, nonce, or allowed_algorithms via --params-file or --params-stdin.',
     usage: 'agent-cli-kit dpop verify (--params-file <path> | --params-stdin)',
     flags: ['--params-file', '--params-stdin'],
   },
@@ -395,6 +405,7 @@ export async function run(argv, io = {}) {
       controls_count: AUDIT_CONTROLS.length,
       zero_external_runtime_deps: true,
       signature_algorithms: detectSignatureAlgorithms(),
+      dpop_algorithms: detectDpopAlgorithms(),
       track_a_pg_options_preview: buildTrackAPoolOptions(),
     });
     return nodeOk ? EXIT_CODES.OK : EXIT_CODES.CONFIG;
@@ -580,6 +591,7 @@ export async function run(argv, io = {}) {
       stats_ext_audit_sql: PG_STATS_EXT_AUDIT_SQL,
       tls_pqc_audit_sql: PG_TLS_PQC_AUDIT_SQL,
       rls_policy_audit_sql: RLS_POLICY_AUDIT_SQL,
+      privilege_audit_sql: PG_PRIVILEGE_AUDIT_SQL,
       sql,
     });
     return EXIT_CODES.OK;
@@ -667,15 +679,15 @@ export async function run(argv, io = {}) {
   if (cmd === 'mcp-pin') {
     const sub = rest[0];
     const subArgs = rest.slice(1);
-    if (!['sign', 'verify', 'capabilities', 'collisions'].includes(sub)) {
-      throw usageError('UNKNOWN_SUBCOMMAND', `Unknown mcp-pin subcommand "${sub || ''}"`, 'Valid mcp-pin subcommands: sign, verify, capabilities, collisions.');
+    if (!['sign', 'verify', 'scan', 'capabilities', 'collisions'].includes(sub)) {
+      throw usageError('UNKNOWN_SUBCOMMAND', `Unknown mcp-pin subcommand "${sub || ''}"`, 'Valid mcp-pin subcommands: sign, verify, scan, capabilities, collisions.');
     }
     const { flags, positionals } = parseFlags(
       subArgs,
-      ['--tools', '--pin', '--server', '--allow-capability', '--artifacts', '--edit-distance', '--jaccard'],
+      ['--tools', '--pin', '--server', '--allow-capability', '--artifacts', '--skill-dir', '--edit-distance', '--jaccard'],
       ['--params-stdin'],
     );
-    if (positionals.length > 0) throw usageError('EXTRA_ARG', 'Unexpected positional argument', 'Pass snapshots via --tools <path> or --params-stdin.');
+    if (positionals.length > 0) throw usageError('EXTRA_ARG', 'Unexpected positional argument', 'Pass snapshots via --tools <path>, --params-stdin, or --skill-dir <dir>.');
     const readSnapshot = () => {
       const hasFile = flags['--tools'] !== undefined;
       if (hasFile && flags['--params-stdin']) {
@@ -718,18 +730,39 @@ export async function run(argv, io = {}) {
       }
       return files.sort();
     };
-    const snapshot = readSnapshot();
     if (sub === 'sign') {
+      if (flags['--skill-dir'] !== undefined) {
+        if (flags['--tools'] !== undefined || flags['--params-stdin']) {
+          throw usageError('CONFLICTING_FLAGS', 'Use either --skill-dir or --tools', 'Skill bundle pinning does not combine with --tools.');
+        }
+        const pin = pinSkillBundle(flags['--skill-dir']);
+        writeJson({ ok: true, ...pin });
+        return EXIT_CODES.OK;
+      }
+      const snapshot = readSnapshot();
       const artifactsDir = flags['--artifacts'] ?? null;
       const artifactFiles = artifactsDir ? collectArtifactFiles(artifactsDir) : null;
+      const snapObj = snapshot && typeof snapshot === 'object' && !Array.isArray(snapshot)
+        ? (snapshot.result && typeof snapshot.result === 'object' && !Array.isArray(snapshot.result) ? snapshot.result : snapshot)
+        : null;
       const pin = signToolSnapshot(snapshot, {
         server: flags['--server'] ?? 'unknown',
         ...(artifactFiles ? { artifacts: artifactFiles, baseDir: path.resolve(artifactsDir) } : {}),
+        ...(snapObj && snapObj.prompts !== undefined ? { prompts: snapObj.prompts } : {}),
+        ...(snapObj && snapObj.resources !== undefined ? { resources: snapObj.resources } : {}),
+        ...(snapObj && typeof snapObj.instructions === 'string' ? { instructions: snapObj.instructions } : {}),
       });
       writeJson({ ok: true, ...pin });
       return EXIT_CODES.OK;
     }
+    if (sub === 'scan') {
+      const snapshot = readSnapshot();
+      const result = scanMcpSnapshot(snapshot);
+      writeJson(result);
+      return result.ok ? EXIT_CODES.OK : EXIT_CODES.DATAERR;
+    }
     if (sub === 'capabilities') {
+      const snapshot = readSnapshot();
       const allow = flags['--allow-capability']
         ? flags['--allow-capability'].split(',').map((s) => s.trim()).filter(Boolean)
         : [];
@@ -738,6 +771,7 @@ export async function run(argv, io = {}) {
       return result.ok ? EXIT_CODES.OK : EXIT_CODES.DATAERR;
     }
     if (sub === 'collisions') {
+      const snapshot = readSnapshot();
       const maxEditDistance = flags['--edit-distance'] !== undefined
         ? parseIntFlag(flags['--edit-distance'], '--edit-distance')
         : 2;
@@ -760,10 +794,25 @@ export async function run(argv, io = {}) {
     } catch {
       throw dataError('PIN_READ_FAILED', 'Could not read pin file', 'Flag --pin must point to a readable JSON pin file.');
     }
+    if (flags['--skill-dir'] !== undefined || pin?.schema === SKILL_PIN_SCHEMA) {
+      if (!flags['--skill-dir']) {
+        throw usageError('MISSING_REQUIRED_FLAG', 'Missing --skill-dir', 'Skill bundle pins require --skill-dir <dir>.');
+      }
+      const result = verifySkillBundle(pin, flags['--skill-dir']);
+      writeJson(result);
+      return result.ok ? EXIT_CODES.OK : EXIT_CODES.DATAERR;
+    }
+    const snapshot = readSnapshot();
     const artifactsDir = flags['--artifacts'] ?? null;
     const liveArtifacts = artifactsDir ? collectArtifactFiles(artifactsDir) : null;
+    const snapObj = snapshot && typeof snapshot === 'object' && !Array.isArray(snapshot)
+      ? (snapshot.result && typeof snapshot.result === 'object' && !Array.isArray(snapshot.result) ? snapshot.result : snapshot)
+      : null;
     const result = verifyToolSnapshot(pin, snapshot, {
       ...(artifactsDir ? { baseDir: path.resolve(artifactsDir), liveArtifacts } : {}),
+      ...(snapObj && snapObj.prompts !== undefined ? { livePrompts: snapObj.prompts } : {}),
+      ...(snapObj && snapObj.resources !== undefined ? { liveResources: snapObj.resources } : {}),
+      ...(snapObj && typeof snapObj.instructions === 'string' ? { liveInstructions: snapObj.instructions } : {}),
     });
     writeJson(result);
     return result.ok ? EXIT_CODES.OK : EXIT_CODES.DATAERR;
@@ -784,6 +833,7 @@ export async function run(argv, io = {}) {
       expectedThumbprint: input.expected_thumbprint ?? null,
       accessToken: input.access_token ?? null,
       expectedNonce: input.expected_nonce ?? null,
+      ...(input.allowed_algorithms !== undefined ? { allowedAlgorithms: input.allowed_algorithms } : {}),
       ...(input.now !== undefined ? { now: input.now } : {}),
       ...(input.max_age_sec !== undefined ? { maxAgeSec: input.max_age_sec } : {}),
     });
