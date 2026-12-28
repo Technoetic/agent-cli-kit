@@ -3,7 +3,7 @@ name: agent-cli-kit
 description: Design, scaffold, verify, and audit read-only agent CLIs, 70-byte keys, credential proxies and PostgreSQL isolation. Use for voice queries, spoken quantity validation, caller-side latency measurements, agent CLI design and remote read gateways.
 ---
 
-# Agent CLI Kit
+# CLI Kit
 
 Use `agent-cli-kit` whenever a user asks to design, scaffold, harden, or audit a **read-only remote-query CLI**, **API key system**, **credential-injecting proxy**, or **PostgreSQL isolation layer** for AI agents.
 

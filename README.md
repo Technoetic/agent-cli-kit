@@ -1,4 +1,4 @@
-# agent-cli-kit
+# CLI Kit
 
 **한국어** · [English](README.en.md)
 
@@ -9,13 +9,15 @@
 <!-- md-viz:start:example -->
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/art/working-example-dark.svg">
-  <img src="docs/art/working-example.svg" width="640" alt="agent-cli-kit은 읽기 요청만 70B 키 주입과 검증을 거쳐 반환하고 쓰기·오타 키를 즉시 차단한다. 에이전트 샌드박스에는 원문 키가 0 B이다. 정상 GET 조회는 Tier-1 프록시에서 70B 키를 주입하고 HMAC-SHA256·서명 커서 검증을 거쳐 20 EA를 이십 개입니다로 반환한다. DELETE 쓰기 시도는 프록시에서 405와 종료 코드 77로 차단되고, 오타가 섞인 70B 키는 오프라인 CRC32 검사에서 DB 조회 0회와 종료 코드 65로 거부된다">
+  <img src="docs/art/working-example.svg" width="640" alt="CLI Kit은 읽기 요청만 70B 키 주입과 검증을 거쳐 반환하고 쓰기·오타 키를 즉시 차단한다. 에이전트 샌드박스에는 원문 키가 0 B이다. 정상 GET 조회는 Tier-1 프록시에서 70B 키를 주입하고 HMAC-SHA256·서명 커서 검증을 거쳐 20 EA를 이십 개입니다로 반환한다. DELETE 쓰기 시도는 프록시에서 405와 종료 코드 77로 차단되고, 오타가 섞인 70B 키는 오프라인 CRC32 검사에서 DB 조회 0회와 종료 코드 65로 거부된다">
 </picture>
 <!-- md-viz:end:example -->
 
 [빠른 시작](#빠른-시작) · [원하는 작업 찾기](#원하는-작업-찾기) · [오프라인 음성 응답 체험](#오프라인-음성-응답-체험) · [아키텍처와 흐름](#아키텍처와-흐름) · [70바이트 통합 키 형식](#70바이트-통합-키-형식) · [음성 지연과 상주 데몬](#음성-지연과-상주-데몬) · [플러그인 설치](#ai-코딩-에이전트-플러그인-설치) · [저장소 구조](#저장소-구조) · [문서](#문서) · [정직한 적용 범위 한계](#정직한-적용-범위-한계)
 
-**Agent CLI Kit**는 **RFC 10095 (BCP 249)**, **RFC 9700 (BCP 240)**, **RFC 9457**, **RFC 9449 / 9864 / 9964 (DPoP)**, **RFC 9728 / 8707 / 9207 / CIMD**, **RFC 9421 / FIPS 204 ML-DSA**, **IETF `draft-ietf-httpapi-ratelimit-headers-12`**, **NIST SP 800-63B-4**, **OWASP Agentic Top 10 (2026)** 표준을 설치 의존성 없는 Node.js 모듈, 엄격한 JSON CLI, Python 3.12 표준 라이브러리 음성 응답기로 구현합니다.
+**CLI Kit**은 **RFC 10095 (BCP 249)**, **RFC 9700 (BCP 240)**, **RFC 9457**, **RFC 9449 / 9864 / 9964 (DPoP)**, **RFC 9728 / 8707 / 9207 / CIMD**, **RFC 9421 / FIPS 204 ML-DSA**, **IETF `draft-ietf-httpapi-ratelimit-headers-12`**, **NIST SP 800-63B-4**, **OWASP Agentic Top 10 (2026)** 표준을 설치 의존성 없는 Node.js 모듈, 엄격한 JSON CLI, Python 3.12 표준 라이브러리 음성 응답기로 구현합니다.
+
+**[v0.12.1](docs/releases/v0.12.1.md)**부터 제품명을 **CLI Kit**으로 통일했습니다. 설치와 실행에는 기존 명령 `agent-cli-kit`을 그대로 사용합니다.
 
 **v0.12.0:** PostgreSQL 2026 CVE(`PG_PRIVILEGE_AUDIT_SQL`·NUL 바이트 가드·`C27`/`C31` 업그레이드)와 `C41`–`C42`(42개 통제), 브로커/SSRF 비정규 IPv4·스머글링·`Content-Disposition` 차단, MCP `2026-07-28` OAuth 2.1/CIMD 검증기·스킬 번들 고정·정적 스캐너(`mcp-pin scan`), BioQ/AstroQ 청구 가능성·다중 패널·수치 근거 검증 계약 및 `landrun` 템플릿, Heartbeat 다중 슬롯 추측 프리페치·백채널/렌더링 접두사(Node↔Python), DPoP RFC 9864 `Ed25519`·RFC 9964 `ML-DSA-65` 민첩성을 추가했습니다. [릴리스 노트](docs/releases/v0.12.0.md)
 **v0.11.0:** Tier-1 프록시 DNS 리바인딩 다이얼 고정·인코딩 시크릿 마스킹·센티넬 차단, 변조 탐지 감사 체인(`audit-log verify`), 40개 보안 통제(`C01`–`C40`), 3값 인식론·유계 SSE 계약, ETUDE/ToolTweak MCP 고정·충돌 탐지, RFC 9449 DPoP·ML-DSA-65/87 서명, Node/Python 추측 음성 프리페치·바지인을 추가했습니다. [릴리스 노트](docs/releases/v0.11.0.md)
@@ -93,7 +95,7 @@ $ python -I -B python/agent_cli_voice.py answer --params-file examples/voice/ans
 <!-- md-viz:start:architecture -->
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/art/architecture-dark.svg">
-  <img src="docs/art/architecture.svg" width="640" alt="세 호스트와 음성 워커가 무의존 계층을 공유한다. AI 코딩 호스트, 음성 워커 → agent-cli-kit v0.12.0 (런타임 의존성 0): CLI · 감사, 프록시 · 키, 음성 데몬 → 원격 읽기 API, PostgreSQL">
+  <img src="docs/art/architecture.svg" width="640" alt="세 호스트와 음성 워커가 무의존 계층을 공유한다. AI 코딩 호스트, 음성 워커 → CLI Kit v0.12.1 (런타임 의존성 0): CLI · 감사, 프록시 · 키, 음성 데몬 → 원격 읽기 API, PostgreSQL">
 </picture>
 <!-- md-viz:end:architecture -->
 
@@ -118,7 +120,7 @@ sequenceDiagram
 ```
 
 <details>
-<summary>v0.12.0 전체 모듈·명령·표준 보장 명세 (20개 영역)</summary>
+<summary>v0.12.1 전체 모듈·명령·표준 보장 명세 (20개 영역)</summary>
 
 | 모듈 / 명령 | 기능 | 핵심 표준 및 보장 |
 |---|---|---|
@@ -258,7 +260,7 @@ agent-cli-kit/
 │   └── agent-cli-kit.mjs
 ├── docs/            ← 42개 통제·종료 코드·음성 계약·릴리스 노트 및 시각화 SVG
 │   ├── art/         ← README용 라이트·다크 대응 md-viz SVG
-│   ├── releases/    ← 버전별 릴리스 노트 (v0.1.0–v0.12.0)
+│   ├── releases/    ← 버전별 릴리스 노트 (v0.1.0–v0.12.1)
 │   ├── architecture.svg
 │   ├── controls.md
 │   ├── exit-codes.md

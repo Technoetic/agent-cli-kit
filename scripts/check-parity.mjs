@@ -37,8 +37,22 @@ for (const [label, ver] of [
 ]) {
   check(ver === pkg.version, `Version mismatch: ${label} (${ver}) !== package.json (${pkg.version})`);
 }
-check(agy.name === 'agent-cli-kit' && claude.name === 'agent-cli-kit' && codex.name === 'agent-cli-kit', 'Plugin names must all be "agent-cli-kit"');
-check(codexMkt.plugins?.[0]?.name === 'agent-cli-kit', 'Codex marketplace plugin name mismatch');
+// Display labels can change without renaming the installed command or plugins.
+const command = 'agent-cli-kit';
+const product = 'CLI Kit';
+for (const manifest of [pkg, agy, claude, codex, claudeMkt.plugins?.[0], codexMkt.plugins?.[0]]) {
+  check(manifest?.name === command, 'Package, plugin and marketplace IDs must remain agent-cli-kit');
+}
+check(pkg.bin?.[command] === './bin/agent-cli-kit.mjs', 'Unexpected CLI entry point');
+for (const listing of [agy, codex.interface, codexMkt.interface]) {
+  check(listing?.displayName === product, 'Plugin display name must be CLI Kit');
+}
+for (const file of ['README.md', 'README.en.md', 'llms.txt', 'skills/agent-cli-kit/SKILL.md']) {
+  const title = fs.readFileSync(path.join(root, file), 'utf8').match(/^# .+$/m)?.[0];
+  check(title === '# ' + product, file + ' needs the CLI Kit title');
+}
+const notes = fs.readFileSync(path.join(root, 'docs/releases/v' + pkg.version + '.md'), 'utf8');
+check(notes.split(/\r?\n/, 1)[0] === '# ' + product + ' v' + pkg.version, 'Release notes title mismatch');
 
 const ALLOWED_AGY_KEYS = new Set([
   'name', 'displayName', 'version', 'description', 'logo', 'suggestedPrompts', 'author', 'homepage', 'repository', 'disabled',

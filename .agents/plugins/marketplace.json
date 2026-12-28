@@ -1,7 +1,7 @@
 {
   "name": "agent-cli-kit-local",
   "interface": {
-    "displayName": "Agent CLI Kit"
+    "displayName": "CLI Kit"
   },
   "plugins": [
     {

@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 356" font-size="18" font-family="-apple-system, 'Segoe UI', 'Noto Sans KR', Helvetica, Arial, 'Malgun Gothic', sans-serif">
 <!-- md-viz svg dark -->
-  <title>agent-cli-kit은 읽기 요청만 70B 키 주입과 검증을 거쳐 반환하고 쓰기·오타 키를 즉시 차단한다</title>
+  <title>CLI Kit은 읽기 요청만 70B 키 주입과 검증을 거쳐 반환하고 쓰기·오타 키를 즉시 차단한다</title>
   <desc>에이전트 샌드박스에는 원문 키가 0 B이다. 정상 GET 조회는 Tier-1 프록시에서 70B 키를 주입하고 HMAC-SHA256·서명 커서 검증을 거쳐 20 EA를 이십 개입니다로 반환한다. DELETE 쓰기 시도는 프록시에서 405와 종료 코드 77로 차단되고, 오타가 섞인 70B 키는 오프라인 CRC32 검사에서 DB 조회 0회와 종료 코드 65로 거부된다.</desc>
   <rect width="640" height="356" rx="12" fill="#0d1117"/>
 
