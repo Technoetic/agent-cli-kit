@@ -1,6 +1,6 @@
 {
   "name": "agent-cli-kit-local",
-  "description": "Zero-dependency toolkit and plugin for AI agent read-only remote-query CLIs, 70-byte API keys, Tier-1 credential proxies, tamper-evident audit chains, PostgreSQL Track A/B isolation, and 42-control auditing.",
+  "description": "CLI Kit is a zero-dependency toolkit and plugin for read-only AI agent queries, 70-byte API keys, Tier-1 credential proxies, tamper-evident audit chains, PostgreSQL Track A/B isolation, and 42-control auditing.",
   "owner": {
     "name": "Technoetic"
   },
@@ -8,8 +8,8 @@
     {
       "name": "agent-cli-kit",
       "source": "./",
-      "description": "Design and audit read-only agent CLIs with 70-byte keys, a Tier-1 proxy, tamper-evident audit chains, MCP tool/skill pinning & static scanning, OAuth 2.1/CIMD/DPoP, PostgreSQL isolation and 42 controls. Verify spoken quantities, Heartbeat speculative prefetch, backchannel/rendered-audio state and latency in Node.js or Python.",
-      "version": "0.12.0"
+      "description": "CLI Kit helps you design and audit read-only agent CLIs with 70-byte keys, a Tier-1 proxy, tamper-evident audit chains, MCP tool/skill pinning & static scanning, OAuth 2.1/CIMD/DPoP, PostgreSQL isolation and 42 controls. Verify spoken quantities, Heartbeat speculative prefetch, backchannel/rendered-audio state and latency in Node.js or Python.",
+      "version": "0.12.1"
     }
   ]
 }

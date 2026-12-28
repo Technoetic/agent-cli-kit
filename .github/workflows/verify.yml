@@ -1,4 +1,4 @@
-name: Verify Agent CLI Kit
+name: Verify CLI Kit
 
 on:
   push:

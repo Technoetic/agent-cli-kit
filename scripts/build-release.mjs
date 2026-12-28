@@ -16,7 +16,7 @@ if (!/^\d+\.\d+\.\d+$/.test(version)) throw new Error('Invalid release version')
 const base = 'agent-cli-kit-' + version;
 const file = base + '.zip';
 const notes = git('show', sha + ':docs/releases/v' + version + '.md');
-if (!notes.startsWith('# Agent CLI Kit v' + version + '\n')) throw new Error('Release notes version mismatch');
+if (!notes.startsWith('# CLI Kit v' + version + '\n')) throw new Error('Release notes version mismatch');
 fs.mkdirSync(out, {recursive: true});
 if (fs.readdirSync(out).length) throw new Error('Output directory must be empty');
 execFileSync('git', ['archive', '--format=zip', '-0', '--prefix=' + base + '/', '--output=' + path.join(out,file), sha], {cwd: root});

@@ -1,4 +1,4 @@
-# agent-cli-kit
+# CLI Kit
 
 [한국어](README.md) · **English**
 
@@ -10,9 +10,11 @@
 
 AI coding agents increasingly need to query remote operational systems (MES, ERP, ticketing, telemetry) without gaining write access, leaking API keys through process tables or prompt injection, or exhausting shared PostgreSQL hosts.
 
-**Agent CLI Kit** turns modern standards—**RFC 10095 (BCP 249)**, **RFC 9700 (BCP 240)**, **RFC 9457**, **RFC 9449 / 9864 / 9964 (DPoP)**, **RFC 9728 / 8707 / 9207 / CIMD**, **RFC 9421 / FIPS 204 ML-DSA**, **IETF `draft-ietf-httpapi-ratelimit-headers-12`**, **NIST SP 800-63B-4**, and **OWASP Agentic Top 10 (2026)**—into directly usable zero-dependency Node.js modules, a strict JSON CLI, a dial-pinned Tier-1 credential-injecting proxy, tamper-evident Merkle audit chains, PostgreSQL Track A/B DDL generators, epistemic read-optimization helpers (compaction, overview, multi-panel summary, bounded SSE, call budget, ETag cache), a Heartbeat speculative voice-agent fast path and resident loopback IPC daemon, and a 42-control static auditor.
+**CLI Kit** turns modern standards—**RFC 10095 (BCP 249)**, **RFC 9700 (BCP 240)**, **RFC 9457**, **RFC 9449 / 9864 / 9964 (DPoP)**, **RFC 9728 / 8707 / 9207 / CIMD**, **RFC 9421 / FIPS 204 ML-DSA**, **IETF `draft-ietf-httpapi-ratelimit-headers-12`**, **NIST SP 800-63B-4**, and **OWASP Agentic Top 10 (2026)**—into directly usable zero-dependency Node.js modules, a strict JSON CLI, a dial-pinned Tier-1 credential-injecting proxy, tamper-evident Merkle audit chains, PostgreSQL Track A/B DDL generators, epistemic read-optimization helpers (compaction, overview, multi-panel summary, bounded SSE, call budget, ETag cache), a Heartbeat speculative voice-agent fast path and resident loopback IPC daemon, and a 42-control static auditor.
 
 See the [4-layer read-only architecture diagram (SVG)](docs/architecture.svg).
+
+**[v0.12.1](docs/releases/v0.12.1.md)** uses **CLI Kit** as the product name throughout. Keep using `agent-cli-kit` for installation, imports and commands.
 
 **v0.12.0:** Defends against 2026 PostgreSQL/MCP/Skill CVEs (`PG_PRIVILEGE_AUDIT_SQL`, NUL-byte guard, upgraded `C27`/`C31`, new `C41`–`C42` for 42 controls), hardens broker/SSRF conformance (non-canonical IPv4/NAT64, duplicate smuggling headers, `Content-Disposition`), adds offline MCP `2026-07-28` OAuth 2.1/CIMD validators, extended pinning + Skill bundle pinning + static `mcp-pin scan`, deepens BioQ/AstroQ epistemic/grounding contracts & `landrun` template, adds Heartbeat multi-slot speculative voice + backchannel/rendered-audio parity (Node & Python 3.12), and adds DPoP RFC 9864 `Ed25519` / RFC 9964 `ML-DSA-65` agility. See [release notes](docs/releases/v0.12.0.md).
 **v0.11.0:** Hardens the Tier-1 proxy (single-resolution dial pinning, encoded secret redaction, wrong-location sentinel 403, 204 handling), adds tamper-evident Merkle audit chains, expands static auditing to 40 controls (`C01`–`C40`), deepens epistemic/SSE contracts, adds ETUDE/ToolTweak MCP pinning & collisions, ships RFC 9449 DPoP & ML-DSA-65/87 agility, and adds lossless speculative voice prefetch & barge-in across Node.js and Python 3.12. See [release notes](docs/releases/v0.11.0.md).
@@ -35,7 +37,7 @@ node bin/agent-cli-kit.mjs voice score --params-file examples/voice/score.json
 
 For calls, keep one Python 3.12 or Node.js worker warm. At 380 ms since speech end, the example allows 160 ms for lookup. The **1,000 ms target** covers the first correct quantity heard by the caller. Measuring it requires real audio timing. See the [voice integration guide](docs/voice-answers.md) for interruption handling, fresh data and testing.
 
-## What Ships in `v0.12.0`
+## What Ships in `v0.12.1`
 
 | Module / Command | What It Does | Key Standards & Guarantees |
 |---|---|---|

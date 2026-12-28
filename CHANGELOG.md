@@ -1,6 +1,11 @@
 # Changelog
 
-All notable changes to `agent-cli-kit` are documented in this file.
+All notable changes to CLI Kit (`agent-cli-kit`) are documented in this file.
+
+## [0.12.1] - 2026-12-28
+
+- Standardized the product name **CLI Kit** across documentation, diagrams, plugin listings, GitHub Actions and release titles. Added checks for consistent display names and stable installation IDs.
+- Existing commands, imports, marketplace IDs, configuration, and wire formats remain compatible. [Release notes](docs/releases/v0.12.1.md)
 
 ## [0.12.0] - 2026-12-28
 

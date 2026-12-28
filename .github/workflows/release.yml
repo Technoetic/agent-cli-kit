@@ -1,9 +1,9 @@
-name: Publish Agent CLI Kit
+name: Publish CLI Kit
 
 # Only a successful, repository-owned Verify run of an exact main push may publish.
 on:
   workflow_run:
-    workflows: [Verify Agent CLI Kit]
+    workflows: [Verify CLI Kit]
     types: [completed]
     branches: [main]
 
@@ -91,14 +91,14 @@ jobs:
           # Create a repository-owned tag only after all verification gates pass.
           existing=$(git ls-remote origin "refs/tags/$TAG" "refs/tags/$TAG^{}")
           if [[ -z "$existing" ]]; then
-            obj=$(gh api "repos/$GITHUB_REPOSITORY/git/tags" -f tag="$TAG" -f message="Agent CLI Kit $TAG" -f object="$VERIFIED_SHA" -f type=commit --jq .sha)
+            obj=$(gh api "repos/$GITHUB_REPOSITORY/git/tags" -f tag="$TAG" -f message="CLI Kit $TAG" -f object="$VERIFIED_SHA" -f type=commit --jq .sha)
             gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$TAG" -f sha="$obj" >/dev/null
           fi
           git fetch --no-tags origin "refs/tags/$TAG:refs/tags/$TAG"
           test "$(git rev-parse "$TAG^{commit}")" = "$VERIFIED_SHA"
           # Draft upload is repeatable; unexpected/mismatched assets fail closed.
           if ! gh release view "$TAG" --json isDraft >/dev/null 2>&1; then
-            gh release create "$TAG" --verify-tag --draft --title "Agent CLI Kit $TAG" --notes-file "docs/releases/$TAG.md"
+            gh release create "$TAG" --verify-tag --draft --title "CLI Kit $TAG" --notes-file "docs/releases/$TAG.md"
           fi
           gh release view "$TAG" --json isDraft,body > "$RUNNER_TEMP/draft.json"
           test "$(jq -r .isDraft "$RUNNER_TEMP/draft.json")" = true
