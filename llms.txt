@@ -1,5 +1,7 @@
 # CLI Kit
 
+Repository: https://github.com/Technoetic/cli-kit
+
 Package, plugin ID and executable: `agent-cli-kit`.
 
 > Zero-dependency Node.js (`>=22.16.0`) toolkit and cross-host agent plugin (Claude Code, Codex, Antigravity) for designing, scaffolding, running, and auditing read-only remote-query CLIs and 70-byte CRC32/HMAC API keys for AI agents.

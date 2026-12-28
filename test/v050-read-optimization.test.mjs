@@ -240,7 +240,7 @@ test('server query tokens and call budget charge one call regardless of pages or
 });
 
 test('transport: opt-in User-Agent, ETag parsing, conditional headers and bounded ETag cache', () => {
-  assert.match(DEFAULT_USER_AGENT, /^agent-cli-kit-read-cli\//);
+  assert.equal(DEFAULT_USER_AGENT, 'agent-cli-kit-read-cli/1.0 (+https://github.com/Technoetic/cli-kit)');
   const base = buildSafeFetchOptions({ method: 'GET' });
   assert.deepEqual(base.headers, { Accept: 'application/json' });
   assert.equal(base.redirect, 'error');

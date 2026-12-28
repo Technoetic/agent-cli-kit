@@ -172,7 +172,7 @@ flags are passed.
 
 ## Transport additions (`lib/transport.mjs`)
 
-- `DEFAULT_USER_AGENT` (`agent-cli-kit-read-cli/1.0 (+https://github.com/Technoetic/agent-cli-kit)`) and `validateUserAgent(value)`.
+- `DEFAULT_USER_AGENT` (`agent-cli-kit-read-cli/1.0 (+https://github.com/Technoetic/cli-kit)`) and `validateUserAgent(value)`.
 - `buildSafeFetchOptions({ method, headers, signal, userAgent })`: adds `User-Agent` only when `userAgent` is supplied and no case-insensitive `User-Agent` header is already present. This avoids WAF/CDN rules that reject a library's default UA (403/1010); no site-specific logic.
 - `parseEtagHeader(headers)`, `buildConditionalHeaders({ etag, lastModified })`, `createEtagCache({ maxEntries = 64 })` for in-memory conditional requests.
 

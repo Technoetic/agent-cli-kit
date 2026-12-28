@@ -4,7 +4,7 @@
 
 외부 런타임 의존성이 없는 Node.js(`>=22.16.0`) 툴킷이자 3개 호스트(Claude Code · Codex · Antigravity) 공용 플러그인입니다. AI 에이전트가 MES·ERP·티켓팅·텔레메트리 같은 원격 운영 시스템을 **읽기 전용**으로 안전하게 조회할 수 있도록 70바이트 API 키, Tier-1 자격 증명 주입 프록시(DNS 리바인딩 방지 dial pinning + 요청 스머글링 차단), 위변조 방지 감사 체인, MCP `2026-07-28` OAuth 2.1/CIMD 검증·스킬 번들 고정·정적 스캐너, RFC 9449 DPoP(RFC 9864/9964)·ML-DSA 서명, PostgreSQL Track A/B 격리 DDL, Heartbeat 다중 슬롯 추측 프리페치·백채널 음성 응답기·상주 데몬, 42개 정적 보안 감사기(`C01`–`C42`)를 제공합니다.
 
-[![Verify CI](https://github.com/Technoetic/agent-cli-kit/actions/workflows/verify.yml/badge.svg)](https://github.com/Technoetic/agent-cli-kit/actions/workflows/verify.yml) ![Node.js >= 22.16.0](https://img.shields.io/badge/node-%3E%3D22.16.0-339933) ![Zero runtime dependencies](https://img.shields.io/badge/dependencies-0-0E7490) ![42 static controls](https://img.shields.io/badge/controls-42%20(C01--C42)-1D4ED8) ![MIT License](https://img.shields.io/badge/license-MIT-475569)
+[![Verify CI](https://github.com/Technoetic/cli-kit/actions/workflows/verify.yml/badge.svg)](https://github.com/Technoetic/cli-kit/actions/workflows/verify.yml) ![Node.js >= 22.16.0](https://img.shields.io/badge/node-%3E%3D22.16.0-339933) ![Zero runtime dependencies](https://img.shields.io/badge/dependencies-0-0E7490) ![42 static controls](https://img.shields.io/badge/controls-42%20(C01--C42)-1D4ED8) ![MIT License](https://img.shields.io/badge/license-MIT-475569)
 
 <!-- md-viz:start:example -->
 <picture>
@@ -17,7 +17,7 @@
 
 **CLI Kit**은 **RFC 10095 (BCP 249)**, **RFC 9700 (BCP 240)**, **RFC 9457**, **RFC 9449 / 9864 / 9964 (DPoP)**, **RFC 9728 / 8707 / 9207 / CIMD**, **RFC 9421 / FIPS 204 ML-DSA**, **IETF `draft-ietf-httpapi-ratelimit-headers-12`**, **NIST SP 800-63B-4**, **OWASP Agentic Top 10 (2026)** 표준을 설치 의존성 없는 Node.js 모듈, 엄격한 JSON CLI, Python 3.12 표준 라이브러리 음성 응답기로 구현합니다.
 
-**[v0.12.1](docs/releases/v0.12.1.md)**부터 제품명을 **CLI Kit**으로 통일했습니다. 설치와 실행에는 기존 명령 `agent-cli-kit`을 그대로 사용합니다.
+**[v0.12.2](docs/releases/v0.12.2.md)**부터 저장소 주소는 [Technoetic/cli-kit](https://github.com/Technoetic/cli-kit)입니다. 패키지·플러그인 ID와 실행 명령은 `agent-cli-kit`을 유지합니다. 기존 복제본은 `git remote set-url origin https://github.com/Technoetic/cli-kit.git`으로 연결 주소를 갱신할 수 있습니다.
 
 **v0.12.0:** PostgreSQL 2026 CVE(`PG_PRIVILEGE_AUDIT_SQL`·NUL 바이트 가드·`C27`/`C31` 업그레이드)와 `C41`–`C42`(42개 통제), 브로커/SSRF 비정규 IPv4·스머글링·`Content-Disposition` 차단, MCP `2026-07-28` OAuth 2.1/CIMD 검증기·스킬 번들 고정·정적 스캐너(`mcp-pin scan`), BioQ/AstroQ 청구 가능성·다중 패널·수치 근거 검증 계약 및 `landrun` 템플릿, Heartbeat 다중 슬롯 추측 프리페치·백채널/렌더링 접두사(Node↔Python), DPoP RFC 9864 `Ed25519`·RFC 9964 `ML-DSA-65` 민첩성을 추가했습니다. [릴리스 노트](docs/releases/v0.12.0.md)
 **v0.11.0:** Tier-1 프록시 DNS 리바인딩 다이얼 고정·인코딩 시크릿 마스킹·센티넬 차단, 변조 탐지 감사 체인(`audit-log verify`), 40개 보안 통제(`C01`–`C40`), 3값 인식론·유계 SSE 계약, ETUDE/ToolTweak MCP 고정·충돌 탐지, RFC 9449 DPoP·ML-DSA-65/87 서명, Node/Python 추측 음성 프리페치·바지인을 추가했습니다. [릴리스 노트](docs/releases/v0.11.0.md)
@@ -29,8 +29,8 @@
 1. 저장소를 복제하고 전체 테스트 매니페스트와 문서-코드 일치 검사를 실행합니다.
 
 ```sh
-git clone https://github.com/Technoetic/agent-cli-kit.git
-cd agent-cli-kit
+git clone https://github.com/Technoetic/cli-kit.git
+cd cli-kit
 npm run verify
 ```
 
@@ -95,7 +95,7 @@ $ python -I -B python/agent_cli_voice.py answer --params-file examples/voice/ans
 <!-- md-viz:start:architecture -->
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/art/architecture-dark.svg">
-  <img src="docs/art/architecture.svg" width="640" alt="세 호스트와 음성 워커가 무의존 계층을 공유한다. AI 코딩 호스트, 음성 워커 → CLI Kit v0.12.1 (런타임 의존성 0): CLI · 감사, 프록시 · 키, 음성 데몬 → 원격 읽기 API, PostgreSQL">
+  <img src="docs/art/architecture.svg" width="640" alt="세 호스트와 음성 워커가 무의존 계층을 공유한다. AI 코딩 호스트, 음성 워커 → CLI Kit v0.12.2 (런타임 의존성 0): CLI · 감사, 프록시 · 키, 음성 데몬 → 원격 읽기 API, PostgreSQL">
 </picture>
 <!-- md-viz:end:architecture -->
 
@@ -120,7 +120,7 @@ sequenceDiagram
 ```
 
 <details>
-<summary>v0.12.1 전체 모듈·명령·표준 보장 명세 (20개 영역)</summary>
+<summary>v0.12.2 전체 모듈·명령·표준 보장 명세 (20개 영역)</summary>
 
 | 모듈 / 명령 | 기능 | 핵심 표준 및 보장 |
 |---|---|---|
@@ -244,7 +244,7 @@ const budget = allocateTurnBudget({ totalMs: 1000, cliMs: 1, rttMs: 40, llmMs: 3
 <details><summary>저장소 디렉터리 구조 (2단계)</summary>
 
 ```text
-agent-cli-kit/
+cli-kit/
 ├── .agents/         ← Codex 플러그인 마켓플레이스 매니페스트
 │   └── plugins/
 ├── .claude-plugin/  ← Claude Code 플러그인·마켓플레이스 매니페스트
@@ -260,7 +260,7 @@ agent-cli-kit/
 │   └── agent-cli-kit.mjs
 ├── docs/            ← 42개 통제·종료 코드·음성 계약·릴리스 노트 및 시각화 SVG
 │   ├── art/         ← README용 라이트·다크 대응 md-viz SVG
-│   ├── releases/    ← 버전별 릴리스 노트 (v0.1.0–v0.12.1)
+│   ├── releases/    ← 버전별 릴리스 노트 (v0.1.0–v0.12.2)
 │   ├── architecture.svg
 │   ├── controls.md
 │   ├── exit-codes.md

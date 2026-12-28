@@ -14,6 +14,7 @@ test('SARIF 2.1.0 shape: rules for every control, fingerprinted results', () => 
   assert.equal(sarif.version, '2.1.0');
   const run = sarif.runs[0];
   assert.equal(run.tool.driver.rules.length, AUDIT_CONTROLS.length);
+  assert.equal(run.tool.driver.informationUri, 'https://github.com/Technoetic/cli-kit');
   assert.equal(run.results.length, report.findings_count);
   for (const result of run.results) {
     assert.match(result.partialFingerprints['agentCliKit/v1'], /^[0-9a-f]{64}$/);

@@ -40,6 +40,14 @@ for (const [label, ver] of [
 // Display labels can change without renaming the installed command or plugins.
 const command = 'agent-cli-kit';
 const product = 'CLI Kit';
+const slug = 'Technoetic/cli-kit';
+const homepage = 'https://github.com/' + slug;
+check(pkg.homepage === homepage && pkg.repository?.url === homepage + '.git', 'Package repository URL mismatch');
+for (const manifest of [agy, claude, codex]) {
+  check(manifest.homepage === homepage && manifest.repository === homepage, 'Plugin repository URL mismatch');
+}
+const releaseWorkflow = fs.readFileSync(path.join(root, '.github/workflows/release.yml'), 'utf8');
+check(releaseWorkflow.includes("github.repository == '" + slug + "'"), 'Release repository guard mismatch');
 for (const manifest of [pkg, agy, claude, codex, claudeMkt.plugins?.[0], codexMkt.plugins?.[0]]) {
   check(manifest?.name === command, 'Package, plugin and marketplace IDs must remain agent-cli-kit');
 }
@@ -48,7 +56,11 @@ for (const listing of [agy, codex.interface, codexMkt.interface]) {
   check(listing?.displayName === product, 'Plugin display name must be CLI Kit');
 }
 for (const file of ['README.md', 'README.en.md', 'llms.txt', 'skills/agent-cli-kit/SKILL.md']) {
-  const title = fs.readFileSync(path.join(root, file), 'utf8').match(/^# .+$/m)?.[0];
+  const body = fs.readFileSync(path.join(root, file), 'utf8');
+  const title = body.match(/^# .+$/m)?.[0];
+  if (file.startsWith('README')) {
+    check(body.replaceAll('\r\n', '\n').includes('git clone ' + homepage + '.git\ncd cli-kit\n'), file + ' clone steps mismatch');
+  }
   check(title === '# ' + product, file + ' needs the CLI Kit title');
 }
 const notes = fs.readFileSync(path.join(root, 'docs/releases/v' + pkg.version + '.md'), 'utf8');
