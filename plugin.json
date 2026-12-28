@@ -12,7 +12,7 @@
   "repository": "https://github.com/Technoetic/agent-cli-kit",
   "suggestedPrompts": [
     "Audit this repository with CLI Kit against all 42 AI agent CLI, API key, transport, PostgreSQL, MCP/skill supply-chain, and latency-budget controls (C01-C42).",
-    "Scaffold a read-only remote-query CLI, API middleware, Gitleaks rule, and PostgreSQL Track A/B DDL with agent-cli-kit.",
+    "Scaffold a read-only remote-query CLI, API middleware, Gitleaks rule, and PostgreSQL Track A/B DDL with CLI Kit.",
     "Test a read-only voice lookup with synthetic data and measure how long callers wait for the correct quantity."
   ]
 }
