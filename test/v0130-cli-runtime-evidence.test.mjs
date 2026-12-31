@@ -399,14 +399,27 @@ test('A8: createPinnedLookup resolves once, pins the IP and refuses private TOCT
 test('B1: hardened UDS listen verifies mode/owner/non-symlink and refuses pre-existing paths or symlinks', async () => {
   const dir = tmpDir('agk-v0130-uds-');
   try {
-    const target = path.join(dir, 'proxy.sock');
-    const srv = http.createServer((req, res) => res.end('ok'));
-    const info = await listenHardenedUnixSocket(srv, target, { mode: 0o600 });
     if (process.platform === 'win32') {
+      // Windows: POSIX socket paths are refused; named pipes take the plain listen path.
+      await assert.rejects(() => listenHardenedUnixSocket(http.createServer(() => {}), path.join(dir, 'proxy.sock'), { mode: 0o600 }), /not available on Windows/);
+      const pipeName = '\\\\.\\pipe\\agk-v0130-' + crypto.randomUUID();
+      const srvPipe = http.createServer((req, res) => res.end('ok'));
+      const info = await listenHardenedUnixSocket(srvPipe, pipeName, { mode: 0o600 });
       assert.equal(info.hardened, false);
       assert.equal(info.platform, 'win32_named_pipe');
-      await new Promise((resolve) => srv.close(resolve));
+      await new Promise((resolve) => srvPipe.close(resolve));
+      const proxyPipe = createCredentialInjectingProxy({
+        targetOrigin: 'https://api.example.com',
+        getToken: () => 'secret-token-value',
+        allowedPathPrefixes: ['/v1/agent/ro/'],
+      });
+      const pipeAddr = await proxyPipe.listen(pipeName, { socketMode: 0o600 });
+      assert.equal(pipeAddr.platform, 'win32_named_pipe');
+      await proxyPipe.close();
     } else {
+      const target = path.join(dir, 'proxy.sock');
+      const srv = http.createServer((req, res) => res.end('ok'));
+      const info = await listenHardenedUnixSocket(srv, target, { mode: 0o600 });
       assert.equal(info.hardened, true);
       assert.equal(info.mode, '0o600');
       const st = fs.lstatSync(target);
