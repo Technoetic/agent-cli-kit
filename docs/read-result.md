@@ -45,6 +45,7 @@ Any of these flags switches the response to `contract: "agent-cli-kit/read-resul
 | `--fresh` | `asOf`, `requestedRange`, `effectiveRange`, `substituted`, `latestLoadedDate`, `latestLoadedAt` | If a requested range is not loaded yet, re-request **once** at the latest loaded date and always expose the actual `asOf` |
 | `--telemetry` | `latencyMs`, `rowsScanned`, `calls` | Request-start to response-ready latency (via `nowFn`), rows scanned (`payload.rowsScanned` or returned rows), actual upstream calls |
 | `--cache-file <path>` | `etag`, optional `notModified: true` | ETag/`If-None-Match` conditional cache file (mode `0600`); `304` reuses the cached payload |
+| `--rank-first-chunk` (v0.13.0) | `rankFirstChunk: { applied: true, query, order }` | **List only.** Rank items by relevance (query tokens from `--view`/`--sort`/`--scope`), recency (timestamp fields) and rarity, putting the most valuable rows first. Page size and pagination cursors are unchanged; default off, and output without the flag is byte-identical to v0.12.2 |
 
 `--job` cannot be combined with v3 query/cache flags. `--size`, `--view`, `--sort`, `--scope`, `--from`, `--to`, `--empty-reason`, and `--fresh` are list-only. `--summary`, `--no-detail`, `--telemetry` work on `list`, `get`, and `summary`.
 
@@ -143,6 +144,12 @@ flags are passed.
 | `compactRow(row, { fields, placeholders, dropNull, omitKeys, dropPlaceholders })` | New object only (non-mutating), optional field selection in given order |
 | `compactResult(result, { fields, placeholders, dropNull, noDetail, detailKeys, omitKeys, dropPlaceholders })` | Compacts `items[]`, `groups[]`, or `data` while preserving all meta keys |
 | `TOTALS_RULE` | `"totals aggregates all matching rows from the server; never sum page-level totals"` |
+| `buildTwoStageIndex(entries, { summaryBytes = 140, maxBytes = 16384 })` (v0.13.0) | **Stage 1** of the progressive-disclosure loading contract: `{ schema: "agent-cli-kit/two-stage-index/v1", stage: 1, count, total, truncated, summary_bytes, detail_via, entries: [{ name, summary }], bytes }`. Each summary is one line and at most `summaryBytes` UTF-8 bytes; entries stop once the serialized index would exceed `maxBytes`. **Stage 2** (full schema/`--help`) is loaded on demand through the existing `schema <command>` / `--help` paths — the index itself never carries full schemas |
+| `rankFirstChunk(rows, { query, weights = { relevance: 0.5, recency: 0.3, rarity: 0.2 }, maxBytes })` (v0.13.0) | Pure, deterministic first-chunk selection: score = weighted relevance (query-token overlap), recency (normalized timestamp), rarity (inverse document frequency); ties keep input order; greedy 0/1-knapsack fill under `maxBytes` (oversized rows are omitted, others still selected). Returns `{ rows, indices, scores, bytes, total, omitted, truncated, max_bytes }`. Agents almost never request a second chunk, so the first page should carry the highest-value rows |
+
+### Progressive disclosure trade-off (v0.13.0)
+
+Loading every skill/command eagerly failed all rollouts in the cited report (N=100) due to prompt overflow; two-stage loading cut tokens by up to **81.7%** and improved retrieval, at the cost of **~15% higher response latency (1.75 s → 2.01 s)**. Use `buildTwoStageIndex()` when the library or read CLI has many resources/flags; the one-page index (`buildReadCommandIndex`, 2,034 bytes for one resource) stays the default for small CLIs, and detail is always one extra `schema`/`--help` call away.
 
 ## Overview contract and consistency (`lib/overview.mjs`, `agent-cli-kit/overview`)
 

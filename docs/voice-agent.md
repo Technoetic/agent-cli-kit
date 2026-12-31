@@ -84,10 +84,19 @@ Zero runtime dependencies; every feature is opt-in and offline-testable.
 {"contract":"agent-cli-kit/voice/command-index/v1","commands":[{"command":"audit","required":["--project"],"optional":["--format","--baseline","--suppressions"],"switches":["--fail-on-finding","--fail-on-incomplete"],"example":"audit --project <dir>"}],"flag_specs":{"--format":{"type":"enum","values":["json","sarif"]}}}
 ```
 
-The kit index includes 19 commands as of v0.9.0. Run `schema --compact` to
+The kit index includes 19 commands as of v0.13.0. Run `schema --compact` to
 inspect it. A one-resource read CLI index
-(`buildReadCommandIndex(['work-orders'])`) is 1,975 bytes and covers `list`,
-`get` (1 positional), `summary`, and `schema`.
+(`buildReadCommandIndex(['work-orders'])`) is 2,034 bytes and covers `list`,
+`get` (1 positional), `summary`, and `schema` (including the v0.13.0
+`--rank-first-chunk` list switch).
+
+### Two-stage progressive disclosure (v0.13.0)
+
+Stage 1 is a **names + one-line summaries only** index (`buildTwoStageIndex(entries, { summaryBytes = 140, maxBytes = 16384 })`, contract `agent-cli-kit/two-stage-index/v1`); stage 2 loads the full schema for just the chosen command through the existing `schema <command>` / `--help` path. This keeps large command or skill libraries inside a fixed prompt budget: eager loading failed every rollout at N=100, while progressive disclosure cut tokens by up to 81.7% and improved retrieval — at a measured **~15% latency cost (1.75 s → 2.01 s)**. Prefer the one-page `schema --compact` index for small CLIs and switch to the two-stage index when the catalog grows; never paste full schemas into the system prompt.
+
+### Parallel-call safety (v0.13.0, `C04` contract)
+
+Agents issue one command many times in parallel (up to 25 concurrent invocations in the cited report). Read-only commands must not share mutable local state (no shared lock/temp file named without a per-call suffix), must accept independent inputs, and must stay bounded per call so parallel runs cannot multiply cost or corrupt each other's output. Keep `--help` to one screen and emit bounded RFC 9457 errors with a short hint (`formatCliError(err, { maxBytes = 1024 })`) instead of raw stack traces (`C43`).
 
 ### Voice brief example
 
@@ -115,6 +124,10 @@ Zero runtime dependencies; opt-in; loopback-only. Declared contracts:
 | `createPrewarmController(options)` | `{ daemon | refresh, keys, intervalMs = 45000, concurrency = 1, callBudget, immediate = true }` → `{ start(), stop(), runPass(), status(), isRunning() }`. Interval bounds `1000..3600000` ms, concurrency `1..8`, keys ≤ 500 (deduplicated), key grammar 1..256 chars. Each refresh charges an optional `callBudget` once (denied → skipped + `budgetSkipped`). Key-level in-flight singleflight; an overlapping pass is skipped (`pass_in_progress`). The interval timer is `unref()`ed and always cleared by `stop()`; `stop()` aborts in-flight refresh signals — zero timer leak. |
 | `allocateTurnBudget({ totalMs = 1000, cliMs, rttMs, llmMs, ttsMs })` | Pure 1,000 ms turn splitter. Returns `sumMs`, `remainingMs`/`remaining_ms`, `slaMet`/`sla_met`, `exceededStage`/`exceeded_stage` (first cumulative stage crossing `totalMs` in `cli → rtt → llm → tts` order), `exceededStages`, `overBudgetByMs`, `externalMs`, `recommendedCliBudgetMs` (`max(0, totalMs − externalMs)`), `cliCanFix`, and per-stage `stages[]` (`ms`, `cumulativeMs`, `sharePct`). |
 | `VOICE_DAEMON_LIMITS`, `VOICE_DAEMON_CONTRACT`, `PREWARM_CONTRACT`, `TURN_BUDGET_CONTRACT`, `DEFAULT_DAEMON_DEADLINE_MS = 250`, `DEFAULT_PREWARM_INTERVAL_MS = 45000`, `DEFAULT_TURN_BUDGET_MS = 1000` | Constants and contract strings. |
+
+### Optional hardened Unix domain socket (v0.13.0, `B1`/`C47`)
+
+`startVoiceDaemon({ socketPath: '/run/voice.sock', socketMode: 0o600 })` binds a Unix domain socket instead of loopback TCP (POSIX only; on Windows use loopback TCP). The socket is created under umask `0o177` and verified with `lstat` right after listen (owner uid, exact mode, regular socket, not a symlink), and a pre-existing path is refused rather than overwritten — the same `listenHardenedUnixSocket()` procedure the proxy uses. The handle then reports `transport: 'uds'`, `socketPath`, `socketHardened: true`, `baseUrl: null`, and removes the socket file on `close()`. Clients pass `socketPath` instead of `port` to `queryVoiceDaemon()` / `voiceDaemonRequest()`; `Host` must be `localhost`/`127.0.0.1`/`[::1]`. Peer credentials are a connect-time snapshot (`SO_PEERCRED`, pid reuse races; Linux 6.5+ `SO_PEERPIDFD` narrows them) and offer **no boundary between processes of the same uid** — keep the daemon token check in place.
 
 ### HTTP endpoints and security boundary
 
