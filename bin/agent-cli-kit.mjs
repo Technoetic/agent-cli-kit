@@ -166,9 +166,9 @@ const COMMAND_SCHEMAS = Object.freeze({
     flags: ['--out', '--vendor', '--host', '--resources', '--plugin-manifests', '--include-installer', '--overwrite'],
   },
   proxy: {
-    description: 'Run a Tier-1 local credential-injecting HTTP proxy (reads token from AGENT_CLI_KIT_PROXY_TOKEN env; refuses CLI token flags). Opt-in: --audit-log, --audit-chain, --ssrf-guard, --scrub-untrusted-responses, --redact-encoded-secrets, --correlation-ids, --user-agent <value>; client sentinel via AGENT_CLI_KIT_PROXY_CLIENT_TOKEN.',
-    usage: 'agent-cli-kit proxy --target <https-url> --allow-prefix </v1/agent/ro/> [--listen 127.0.0.1:8787] [--allow-insecure-localhost] [--audit-log <path>] [--audit-chain] [--ssrf-guard] [--scrub-untrusted-responses] [--redact-encoded-secrets] [--correlation-ids] [--user-agent <value>]',
-    flags: ['--target', '--allow-prefix', '--listen', '--allow-insecure-localhost', '--audit-log', '--audit-chain', '--ssrf-guard', '--scrub-untrusted-responses', '--redact-encoded-secrets', '--correlation-ids', '--user-agent'],
+    description: 'Run a Tier-1 local credential-injecting HTTP proxy (reads token from AGENT_CLI_KIT_PROXY_TOKEN env; refuses CLI token flags). Opt-in: --audit-log, --audit-chain, --ssrf-guard, --scrub-untrusted-responses, --redact-encoded-secrets, --correlation-ids, --user-agent <value>, --socket-mode <octal> (hardened UDS permissions); client sentinel via AGENT_CLI_KIT_PROXY_CLIENT_TOKEN.',
+    usage: 'agent-cli-kit proxy --target <https-url> --allow-prefix </v1/agent/ro/> [--listen 127.0.0.1:8787] [--allow-insecure-localhost] [--audit-log <path>] [--audit-chain] [--ssrf-guard] [--scrub-untrusted-responses] [--redact-encoded-secrets] [--correlation-ids] [--user-agent <value>] [--socket-mode 600]',
+    flags: ['--target', '--allow-prefix', '--listen', '--allow-insecure-localhost', '--audit-log', '--audit-chain', '--ssrf-guard', '--scrub-untrusted-responses', '--redact-encoded-secrets', '--correlation-ids', '--user-agent', '--socket-mode'],
   },
 });
 
@@ -868,7 +868,7 @@ export async function run(argv, io = {}) {
   if (cmd === 'proxy') {
     const { flags, positionals } = parseFlags(
       rest,
-      ['--target', '--allow-prefix', '--listen', '--audit-log', '--user-agent'],
+      ['--target', '--allow-prefix', '--listen', '--audit-log', '--user-agent', '--socket-mode'],
       ['--allow-insecure-localhost', '--ssrf-guard', '--scrub-untrusted-responses', '--redact-encoded-secrets', '--correlation-ids', '--audit-chain'],
     );
     if (positionals.length > 0) throw usageError('EXTRA_ARG', 'Unexpected positional argument', 'proxy takes flags only.');
@@ -925,6 +925,19 @@ export async function run(argv, io = {}) {
         );
       }
       listenTarget = { host, port };
+    }
+    let socketMode = null;
+    if (flags['--socket-mode'] !== undefined) {
+      if (!/^[0-7]{3,4}$/.test(flags['--socket-mode'])) {
+        throw usageError('INVALID_SOCKET_MODE', 'Invalid --socket-mode value', 'Use an octal mode with no world access, e.g. 600 or 660.');
+      }
+      socketMode = parseInt(flags['--socket-mode'], 8);
+      if (socketMode < 0o400 || socketMode > 0o770 || (socketMode & 0o007) !== 0) {
+        throw usageError('INVALID_SOCKET_MODE', 'Unsafe --socket-mode value', 'socket mode must grant no world access (e.g. 600 or 660).');
+      }
+      if (typeof listenTarget !== 'string' || !listenTarget.startsWith('/')) {
+        throw usageError('SOCKET_MODE_REQUIRES_UDS', '--socket-mode requires a Unix socket --listen path', 'Use --listen /path/to/proxy.sock --socket-mode 600.');
+      }
     }
     const clientToken = env.AGENT_CLI_KIT_PROXY_CLIENT_TOKEN || null;
     let auditFd = null;
@@ -1006,7 +1019,7 @@ export async function run(argv, io = {}) {
         ssrfGuard: Boolean(flags['--ssrf-guard']),
         userAgent: flags['--user-agent'] ?? null,
       });
-      const addr = await proxy.listen(listenTarget);
+      const addr = await proxy.listen(listenTarget, socketMode !== null ? { socketMode } : {});
       writeJson({ ok: true, listening: addr, target_origin: new URL(flags['--target']).origin });
       await new Promise((resolve) => {
         process.once('SIGINT', resolve);

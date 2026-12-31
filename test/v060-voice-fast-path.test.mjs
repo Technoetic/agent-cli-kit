@@ -785,7 +785,7 @@ test('agent-cli-kit schema --compact emits the compact voice command index in on
 test('C36 flags fetch() without an AbortSignal timeout bound; fixtures stay parity-clean', () => {
   const controls = AUDIT_CONTROLS.map((c) => c.id);
   assert.ok(controls.includes('C36'));
-  assert.equal(AUDIT_CONTROLS.length, 42);
+  assert.equal(AUDIT_CONTROLS.length, 48);
 
   const dir = tempDir('agk-v060-audit-');
   try {
@@ -813,7 +813,7 @@ test('C36 flags fetch() without an AbortSignal timeout bound; fixtures stay pari
 
   const fixtureGood = auditProject(path.join(root, 'examples/good-service'));
   assert.equal(fixtureGood.findings_count, 0, JSON.stringify(fixtureGood.findings));
-  assert.equal(fixtureGood.controls_total, 42);
+  assert.equal(fixtureGood.controls_total, 48);
   assert.equal(fixtureGood.control_evidence.find((c) => c.control_id === 'C36').status, 'no_observed_violation');
   const fixtureBad = auditProject(path.join(root, 'examples/bad-service'));
   assert.ok((fixtureBad.by_control.C36 || 0) >= 1);

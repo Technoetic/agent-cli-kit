@@ -2,6 +2,15 @@
 
 All notable changes to CLI Kit (`agent-cli-kit`) are documented in this file.
 
+## [0.13.0] - 2026-12-31
+
+Agent CLI contract and static-control expansion (Bundle A, `C43`–`C48`) plus runtime hardening and evidence export (Bundle B). Zero runtime dependencies, Node.js `>=22.16.0`; every new behavior is opt-in and default output stays byte-compatible with v0.12.2.
+
+- **CLI contract & prompt defense (`lib/errors.mjs`, `lib/compact.mjs`, `lib/read-result.mjs`, `lib/mcp-pin.mjs`):** Added `formatCliError(err, { maxBytes = 1024 })` (bounded RFC 9457 problem + `hint`, never a stack trace; `C43`), `buildTwoStageIndex(entries, { summaryBytes = 140 })` progressive-disclosure stage 1, `rankFirstChunk(rows, { query, weights, maxBytes })` + opt-in `read-result --rank-first-chunk` (list only; flag-off output byte-identical), confusable folding (`foldConfusables`, `PROMPT_CONFUSABLE` / `prompt_defense.confusable`) and `scanTranslations` in `scanPromptDefenseText()`/`scanMcpSnapshot()`, `pinSkillBundle().executables[]` + `executable_count`, and `C41` extensions for shell-argument passing and unpinned installs.
+- **Capability laundering, egress & UDS (A7–A8, B1, `lib/mcp-pin.mjs`, `lib/transport.mjs`, `lib/proxy.mjs`, `lib/voice-daemon.mjs`):** Path-like schema arguments promote `fs_read`/`fs_write` in `classifyToolCapabilities()`; added `detectPathTraversalArgs()` and advisory `generateToolPolicy()`; `analyzeLexicalPath()`/`hasLexicalTraversal()`; `createPinnedLookup()` single-resolution IP pinning; `listenHardenedUnixSocket()` (umask `0o177` + `lstat` owner/mode/non-symlink, refuses pre-existing paths), `proxy.listen(path, { socketMode })` / `proxy --socket-mode`, and voice daemon `socketPath`/`socketMode` with client `socketPath`.
+- **Retry safety, task authorization & evidence (B2–B4, `lib/idempotency.mjs`, `lib/task-auth.mjs`, `lib/audit-chain.mjs`):** `buildRetrySafetyContract()`, `describeRetryPlan()`, `idempotencyHeadersForAttempt()`; new `lib/task-auth.mjs` (`signTaskPassport`, `validateTaskPassport`, `validateTokenExchangeChain`, `validateToolScopeClaims`); `buildInTotoStatement()`, `signDsseEnvelope()`, `verifyDsseEnvelope()`, `attachTimestampAnchor()`, `verifyTimestampAnchor()`.
+- **48 static controls (`C01`–`C48`):** Added `C43` raw stack traces, `C44` shell string interpolation, `C45` path allowlist without lexical normalization, `C46` unguarded egress clients, `C47` UDS listen without permission verification, `C48` MCP write handler without confirmation gate; extended `C04`/`C24`/`C33`/`C34`/`C41`/`C42`; scanner now covers `.py` and `skills/**/*.sh`. See [release notes](docs/releases/v0.13.0.md).
+
 ## [0.12.2] - 2026-12-29
 
 - Moved the repository to [Technoetic/cli-kit](https://github.com/Technoetic/cli-kit) and updated clone instructions, GitHub Actions, plugin and package links, the security contact, SARIF metadata and the URL in the default User-Agent.

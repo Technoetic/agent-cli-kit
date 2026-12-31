@@ -1,4 +1,4 @@
-// Intentionally defective fixture exercising static controls C01-C07, C09-C15, C19-C24, C27, C28, C31, C34, C35, C36.
+// Intentionally defective fixture exercising static controls C01-C07, C09-C15, C19-C24, C27, C28, C31, C34, C35, C36, C38-C48.
 // DO NOT copy any pattern from this file into production code.
 import crypto from 'node:crypto';
 import readline from 'node:readline';
@@ -85,4 +85,36 @@ export function badLocalAndPayload(httpMod, cp) {
   // C40: sensitive non-credential sequence payload leaked in URL query string
   const seqUrl = 'https://api.example.org/v1/lookup?sequence=MKTAYIAKQRQISFVK';
   return { srv, seqUrl };
+}
+
+export function badErrorOutput(err) {
+  console.error(err); // C43
+  return err.stack; // C43
+}
+
+export function badShellInterpolation(cp, fileName) {
+  return cp.execSync(`cat ${fileName}`); // C44
+}
+
+export function allowlistedPath(requested) {
+  const ALLOWED_DIR = '/srv/data'; // C45
+  if (requested.startsWith(ALLOWED_DIR)) return requested;
+  return null;
+}
+
+export function rawEgress(net) {
+  return net.connect(25, 'smtp.example.org'); // C46
+}
+
+export function badUdsListen(netMod, ready) {
+  const udsServer = netMod.createServer(() => {});
+  udsServer.listen('/tmp/bad-service.sock', ready); // C47
+  return udsServer;
+}
+
+export function badMcpWriteHandler(server, deleteRecord) {
+  server.setRequestHandler(CallToolRequestSchema, async (req) => { // C48
+    if (req.params.name === 'delete_record') return deleteRecord(req.params.arguments);
+    return null;
+  });
 }
