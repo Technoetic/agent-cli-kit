@@ -330,7 +330,7 @@ test('PG preflight SQL exports and C27/C37-C40 static audit rules catch target a
   assert.equal(pgCli.json.tls_pqc_audit_sql, PG_TLS_PQC_AUDIT_SQL);
   assert.equal(pgCli.json.rls_policy_audit_sql, RLS_POLICY_AUDIT_SQL);
 
-  assert.equal(AUDIT_CONTROLS.length, 48);
+  assert.equal(AUDIT_CONTROLS.length, 52);
   const ids = AUDIT_CONTROLS.map((c) => c.id);
   for (const id of ['C37', 'C38', 'C39', 'C40']) assert.ok(ids.includes(id));
 
@@ -657,7 +657,7 @@ test('ETUDE artifact pinning, ToolTweak collision detection, and CLI mcp-pin sig
   }
 });
 
-test('scaffold --include-installer generates hardened installer + atomic config-store and passes 48-control audit', async () => {
+test('scaffold --include-installer generates hardened installer + atomic config-store and passes 52-control audit', async () => {
   const tmpDir = makeTempDir('agk-scaffold-inst-');
   try {
     const cliRes = await runCli(['scaffold', '--out', tmpDir, '--vendor', 'ops', '--host', 'api.example.com', '--include-installer']);
@@ -671,7 +671,7 @@ test('scaffold --include-installer generates hardened installer + atomic config-
     assert.ok(installer.includes('sha256'));
     assert.ok(installer.trimEnd().endsWith('main "$@"'));
 
-    // Generated project passes all 48 controls with 0 findings
+    // Generated project passes all 52 controls with 0 findings
     const rep = auditProject(tmpDir);
     assert.equal(rep.findings_count, 0, JSON.stringify(rep.findings));
 
