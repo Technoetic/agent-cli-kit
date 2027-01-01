@@ -34,6 +34,7 @@ import { assertNoForbiddenCliFlags } from '../lib/transport.mjs';
 import { createCredentialInjectingProxy } from '../lib/proxy.mjs';
 import { AUDIT_CONTROLS, auditProject } from '../lib/audit.mjs';
 import { createAuditChain, verifyAuditChain } from '../lib/audit-chain.mjs';
+import { replayPolicyOverAuditChain } from '../lib/policy-replay.mjs';
 import { detectDpopAlgorithms, verifyDpopProof } from '../lib/dpop.mjs';
 import { detectSignatureAlgorithms } from '../lib/http-message-signature.mjs';
 import { scaffoldAgentCliProject } from '../lib/scaffold.mjs';
@@ -44,6 +45,7 @@ import {
   detectToolCollisions,
   pinSkillBundle,
   scanMcpSnapshot,
+  scanSkillBundle,
   signToolSnapshot,
   verifySkillBundle,
   verifyToolSnapshot,
@@ -121,14 +123,19 @@ const COMMAND_SCHEMAS = Object.freeze({
     flags: ['--track', '--schema', '--table', '--view', '--columns', '--app-role', '--agent-role', '--tenant-column', '--db-name'],
   },
   audit: {
-    description: 'Run static 42-control security audit (C01-C42) against an agent CLI/API/SQL/plugin/skill codebase. --format sarif emits SARIF 2.1.0 with optional baseline/suppressions.',
+    description: 'Static 52-control audit (C01-C52) for agent CLI/API/SQL/plugin/skill repos (--format sarif supports baseline/suppressions).',
     usage: 'agent-cli-kit audit --project <dir> [--format json|sarif] [--baseline <sarif-file>] [--suppressions <json-file>] [--fail-on-finding] [--fail-on-incomplete]',
     flags: ['--project', '--format', '--baseline', '--suppressions', '--fail-on-finding', '--fail-on-incomplete'],
   },
   'audit-log verify': {
-    description: 'Offline: verify a tamper-evident hash-chained JSONL audit log and optional Ed25519 Merkle receipt (exit 65 on tamper or mismatch).',
+    description: 'Offline: verify hash-chained JSONL audit log and optional Ed25519 Merkle receipt (exit 65 on tamper).',
     usage: 'agent-cli-kit audit-log verify --file <audit.jsonl> [--receipt <receipt.json>] [--public-key <pub.pem>]',
     flags: ['--file', '--receipt', '--public-key'],
+  },
+  'audit-log replay': {
+    description: 'Offline: replay a policy JSON over a JSONL audit log to measure denial rate and provenance friction.',
+    usage: 'agent-cli-kit audit-log replay --file <log> --policy <pol>',
+    flags: ['--file', '--policy'],
   },
   'mcp-pin sign': {
     description: 'Offline: pin MCP tools/prompts/resources/instructions snapshot fingerprints (JCS + SHA-256), optional local artifacts, or a --skill-dir bundle.',
@@ -141,9 +148,9 @@ const COMMAND_SCHEMAS = Object.freeze({
     flags: ['--pin', '--tools', '--params-stdin', '--skill-dir', '--artifacts'],
   },
   'mcp-pin scan': {
-    description: 'Offline: static security/readiness scan of MCP tools, prompts, resources, and instructions for prompt-injection and JSON Schema $ref risks (exit 65 on findings).',
-    usage: 'agent-cli-kit mcp-pin scan (--tools <snapshot.json> | --params-stdin)',
-    flags: ['--tools', '--params-stdin'],
+    description: 'Offline: static scan of MCP snapshots (--multipath) or compound --skill-dir bundles (exit 65 on findings).',
+    usage: 'agent-cli-kit mcp-pin scan (--tools <file> | --params-stdin | --skill-dir <dir>) [--multipath]',
+    flags: ['--tools', '--params-stdin', '--skill-dir', '--multipath'],
   },
   'mcp-pin capabilities': {
     description: 'Offline: classify tool capabilities into a closed enum and flag tools outside --allow-capability (exit 65 on over-privileged tools).',
@@ -166,7 +173,7 @@ const COMMAND_SCHEMAS = Object.freeze({
     flags: ['--out', '--vendor', '--host', '--resources', '--plugin-manifests', '--include-installer', '--overwrite'],
   },
   proxy: {
-    description: 'Run a Tier-1 local credential-injecting HTTP proxy (reads token from AGENT_CLI_KIT_PROXY_TOKEN env; refuses CLI token flags). Opt-in: --audit-log, --audit-chain, --ssrf-guard, --scrub-untrusted-responses, --redact-encoded-secrets, --correlation-ids, --user-agent <value>, --socket-mode <octal> (hardened UDS permissions); client sentinel via AGENT_CLI_KIT_PROXY_CLIENT_TOKEN.',
+    description: 'Tier-1 local credential-injecting HTTP proxy (reads AGENT_CLI_KIT_PROXY_TOKEN env). Opt-in hardening, --audit-chain, --ssrf-guard, --socket-mode, runtime mediation via library API.',
     usage: 'agent-cli-kit proxy --target <https-url> --allow-prefix </v1/agent/ro/> [--listen 127.0.0.1:8787] [--allow-insecure-localhost] [--audit-log <path>] [--audit-chain] [--ssrf-guard] [--scrub-untrusted-responses] [--redact-encoded-secrets] [--correlation-ids] [--user-agent <value>] [--socket-mode 600]',
     flags: ['--target', '--allow-prefix', '--listen', '--allow-insecure-localhost', '--audit-log', '--audit-chain', '--ssrf-guard', '--scrub-untrusted-responses', '--redact-encoded-secrets', '--correlation-ids', '--user-agent', '--socket-mode'],
   },
@@ -636,8 +643,39 @@ export async function run(argv, io = {}) {
   if (cmd === 'audit-log') {
     const sub = rest[0];
     const subArgs = rest.slice(1);
+    if (sub === 'replay') {
+      const { flags, positionals } = parseFlags(subArgs, ['--file', '--policy'], []);
+      if (positionals.length > 0) throw usageError('EXTRA_ARG', 'Unexpected positional argument', 'Use --file <audit.jsonl> --policy <policy.json>.');
+      if (!flags['--file'] || !flags['--policy']) {
+        throw usageError('MISSING_REQUIRED_FLAG', 'Missing --file or --policy', 'Flags --file <audit.jsonl> and --policy <policy.json> are required.');
+      }
+      let rawLog;
+      try {
+        rawLog = fs.readFileSync(flags['--file'], 'utf8');
+      } catch (err) {
+        throw dataError('AUDIT_LOG_READ_FAILED', 'Could not read audit log file', err.message);
+      }
+      let policyObj;
+      try {
+        policyObj = JSON.parse(fs.readFileSync(flags['--policy'], 'utf8').replace(/^\uFEFF/, ''));
+      } catch {
+        throw dataError('POLICY_READ_FAILED', 'Could not read policy JSON', 'Flag --policy must point to a readable JSON policy object.');
+      }
+      let report;
+      try {
+        report = replayPolicyOverAuditChain(rawLog, policyObj);
+      } catch {
+        throw dataError(
+          'AUDIT_LOG_REPLAY_INVALID',
+          'Invalid audit log or policy input',
+          'Flag --file must contain valid JSONL audit-log objects and --policy must be a valid policy object.',
+        );
+      }
+      writeJson(report);
+      return EXIT_CODES.OK;
+    }
     if (sub !== 'verify') {
-      throw usageError('UNKNOWN_SUBCOMMAND', `Unknown audit-log subcommand "${sub || ''}"`, 'Valid audit-log subcommand: verify.');
+      throw usageError('UNKNOWN_SUBCOMMAND', `Unknown audit-log subcommand "${sub || ''}"`, 'Valid audit-log subcommands: verify, replay.');
     }
     const { flags, positionals } = parseFlags(subArgs, ['--file', '--receipt', '--public-key'], []);
     if (positionals.length > 0) throw usageError('EXTRA_ARG', 'Unexpected positional argument', 'Use --file <audit.jsonl>.');
@@ -685,7 +723,7 @@ export async function run(argv, io = {}) {
     const { flags, positionals } = parseFlags(
       subArgs,
       ['--tools', '--pin', '--server', '--allow-capability', '--artifacts', '--skill-dir', '--edit-distance', '--jaccard'],
-      ['--params-stdin'],
+      ['--params-stdin', '--multipath'],
     );
     if (positionals.length > 0) throw usageError('EXTRA_ARG', 'Unexpected positional argument', 'Pass snapshots via --tools <path>, --params-stdin, or --skill-dir <dir>.');
     const readSnapshot = () => {
@@ -756,8 +794,16 @@ export async function run(argv, io = {}) {
       return EXIT_CODES.OK;
     }
     if (sub === 'scan') {
+      if (flags['--skill-dir'] !== undefined) {
+        if (flags['--tools'] !== undefined || flags['--params-stdin']) {
+          throw usageError('CONFLICTING_FLAGS', 'Use either --skill-dir or --tools', 'Skill bundle scanning does not combine with --tools.');
+        }
+        const result = scanSkillBundle(flags['--skill-dir'], { multiPath: true });
+        writeJson(result);
+        return result.ok ? EXIT_CODES.OK : EXIT_CODES.DATAERR;
+      }
       const snapshot = readSnapshot();
-      const result = scanMcpSnapshot(snapshot);
+      const result = scanMcpSnapshot(snapshot, { multiPath: Boolean(flags['--multipath']) });
       writeJson(result);
       return result.ok ? EXIT_CODES.OK : EXIT_CODES.DATAERR;
     }

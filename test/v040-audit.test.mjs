@@ -21,7 +21,7 @@ function auditTemp(files) {
 }
 
 test('C32 flags SECURITY DEFINER functions without search_path ending in pg_temp', () => {
-  assert.equal(AUDIT_CONTROLS.length, 48);
+  assert.equal(AUDIT_CONTROLS.length, 52);
   assert.ok(AUDIT_CONTROLS.some((c) => c.id === 'C32' && c.category === 'postgresql'));
   assert.ok(AUDIT_CONTROLS.some((c) => c.id === 'C33' && c.category === 'packaging'));
 
@@ -115,10 +115,10 @@ test('C33 flags mutable MCP package runners without exact version pins', () => {
   }
 });
 
-test('v0.4.0 fixtures: good-service measures C32/C33 clean, bad-service triggers all 48', () => {
+test('v0.4.0 fixtures: good-service measures C32/C33 clean, bad-service triggers all 52', () => {
   const good = auditProject(path.join(root, 'examples/good-service'));
   assert.equal(good.findings_count, 0, JSON.stringify(good.findings));
-  assert.equal(good.controls_total, 48);
+  assert.equal(good.controls_total, 52);
   assert.equal(good.control_evidence.find((c) => c.control_id === 'C32').status, 'no_observed_violation');
   assert.equal(good.control_evidence.find((c) => c.control_id === 'C33').status, 'no_observed_violation');
 

@@ -9,15 +9,15 @@ import { scaffoldAgentCliProject } from '../lib/scaffold.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
-test('examples/good-service passes all 48 controls with 0 findings', () => {
+test('examples/good-service passes all 52 controls with 0 findings', () => {
   const report = auditProject(path.join(root, 'examples/good-service'));
   assert.equal(report.ok, true);
-  assert.equal(report.controls_total, 48);
+  assert.equal(report.controls_total, 52);
   assert.equal(report.scanned_files, 5);
   assert.equal(report.findings_count, 0);
 });
 
-test('examples/bad-service triggers all 48/48 controls (zero dead audit rules)', () => {
+test('examples/bad-service triggers all 52/52 controls (zero dead audit rules)', () => {
   const report = auditProject(path.join(root, 'examples/bad-service'));
   assert.equal(report.ok, false);
   const missing = AUDIT_CONTROLS.map((c) => c.id).filter((id) => (report.by_control[id] || 0) < 1);

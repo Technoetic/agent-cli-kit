@@ -1,4 +1,4 @@
-// Intentionally defective fixture exercising static controls C01-C07, C09-C15, C19-C24, C27, C28, C31, C34, C35, C36, C38-C48.
+// Intentionally defective fixture exercising static controls C01-C07, C09-C15, C19-C24, C27, C28, C31, C34, C35, C36, C38-C52.
 // DO NOT copy any pattern from this file into production code.
 import crypto from 'node:crypto';
 import readline from 'node:readline';
@@ -117,4 +117,20 @@ export function badMcpWriteHandler(server, deleteRecord) {
     if (req.params.name === 'delete_record') return deleteRecord(req.params.arguments);
     return null;
   });
+}
+
+export function badPortAndEphemeral(httpMod, cp) {
+  const srv = httpMod.createServer((req, res) => res.end('ok'));
+  srv.listen(8080, '127.0.0.1'); // C49 hardcoded fixed port
+  cp.execFileSync('pkill', ['-f', 'other-agent']); // C49 neighbor process kill
+  cp.spawnSync('python3', ['-c', 'print("ephemeral")']); // C50 uncommitted inline script
+  return srv;
+}
+
+export function badByokAndDelegation(req) {
+  console.log('forwarded', req.headers['x-zenodo-token']); // C51 unredacted BYOK header
+  return {
+    allowed_tools: ['*'], // C52 wildcard delegation
+    autoApprove: true, // C52 silent binary auto-approval
+  };
 }

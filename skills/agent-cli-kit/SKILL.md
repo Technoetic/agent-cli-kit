@@ -35,7 +35,7 @@ Read `docs/voice-answers.md` for the contract. Use the three offline fixtures be
    ```bash
    node bin/agent-cli-kit.mjs schema
    ```
-2. **Audit an existing CLI/API/Python/SQL repo against all 48 controls (`C01`–`C48`):**
+2. **Audit an existing CLI/API/Python/SQL repo against all 52 controls (`C01`–`C52`):**
    ```bash
    node bin/agent-cli-kit.mjs audit --project <target-dir> --fail-on-finding
    ```
@@ -62,7 +62,14 @@ Read `docs/voice-answers.md` for the contract. Use the three offline fixtures be
 
 ## Honest Scope Limits
 
-- Static audit (`C01`–`C48`) checks source text only (including upgraded `C27` PG CVE-2026-14666/120154 + `pg-protocol` 1.16.2 + PgBouncer 1.26.2, `C31` `pg_read_file`/`COPY PROGRAM`, `C32`–`C40`, `C41` `SKILL.md` prompt-override/hidden-Unicode/remote-pipe/persistence/shell-arg/unpinned-install hygiene, `C42` pre-trust `config.toml`/loader-env/workspace-relative binary exec, and `C43`–`C48` raw stack traces, shell string interpolation, lexical path normalization, unguarded egress, UDS permissions, MCP write confirmation) and prints `scanned_files`, `skipped_files`, per-control evidence, and incomplete reasons. Use `--fail-on-incomplete` when the task requires measured scope. Always complement static checks with live PostgreSQL role tests (`PG_PRIVILEGE_AUDIT_SQL`), Ingress `Authorization` header pass-through checks, and `EXPLAIN ANALYZE` index verification.
+- Static audit (`C01`–`C52`) checks source text only (including upgraded `C27` PG CVE-2026-14666/120154 + `pg-protocol` 1.16.2 + PgBouncer 1.26.2, `C31` `pg_read_file`/`COPY PROGRAM`, `C32`–`C40`, `C41`–`C48`, and v0.14.0 `C49`–`C52` shared-host port/process hygiene, uncommitted ephemeral scripts, BYOK secret headers, wildcard delegation & silent binary auto-approval) and prints `scanned_files`, `skipped_files`, per-control evidence, and incomplete reasons. Use `--fail-on-incomplete` when the task requires measured scope. Always complement static checks with live PostgreSQL role tests (`PG_PRIVILEGE_AUDIT_SQL`), Ingress `Authorization` header pass-through checks, and `EXPLAIN ANALYZE` index verification.
+
+## v0.14.0 Opt-In Extensions (A: Runtime Mediation, Multi-Path Canonicalisation & Policy Replay; B: NextRxiv/BioQ/AstroQ API Diffs, C49–C52, Skill Scan & ITR Handles)
+
+- **Runtime mediation, RAR/delegation & action receipts (A1, `lib/task-auth.mjs`, `lib/proxy.mjs`):** `validateTaskPassport()` adds `forbidWildcard` and RFC 9396 `authorization_details` checks; added `validateAuthorizationDetails()`, `validateAttenuatedRarChain()`, `signAgentDelegationLink()`/`serializeAgentDelegationHeader()`/`verifyAgentDelegationHeader()` (`draft-hamr-oauth-agent-delegation-05`), CapFlow `createCapabilitySession()` (TTL/quota/allowlist + Integrity × Confidentiality lattice) and `quarantineAgentMessage()`. `createCredentialInjectingProxy()` adds opt-in `taskPassportPolicy`, `delegationPolicy`, `capabilitySession`, and mediator-signed DSSE `actionReceiptSigner`.
+- **Multi-path canonicalisation & emoji smuggling (A2, `lib/scrubber.mjs`, `lib/mcp-pin.mjs`):** Bounded BFS `canonicalizeMultiPath()` over non-commuting decoders (`percent`, `html`, `unicode_escape`, `base64`, `confusables`, `emoji_smuggling`), `detectEmojiSmuggling()`, `PROMPT_EMOJI_VARIATION_SMUGGLING`, opt-in `PROMPT_MULTIPATH_OBFUSCATED`, and CLI `mcp-pin scan --multipath`.
+- **Offline policy replay (A3, `lib/policy-replay.mjs`, `bin/agent-cli-kit.mjs`):** `replayPolicyOverAuditChain()` (`agent-cli-kit/policy-replay/v1`) and CLI `audit-log replay --file <jsonl> --policy <json>` measure denial rates, first denial, provenance (`agent_created` vs `pre_existing`), and post-patch cleanup friction offline.
+- **API contract diffs, `C49`–`C52`, compound skill scan & ITR handles (B1–B3, `lib/idempotency.mjs`, `lib/ratelimit.mjs`, `lib/read-result.mjs`, `lib/scrubber.mjs`, `lib/audit.mjs`, `lib/mcp-pin.mjs`):** NextRxiv `buildDryRunConfirmContract()`/`verifyConfirmDigest()`, `assertExplicitTimezone()`, `describeCursorFeedMode()`, `redactByokHeaders`, `sniffSecretBuffer()`, `409`/`422`/`529`; BioQ uncharged `403` entitlement codes (5 codes + `uncharged: true`); AstroQ `v1.26.0` `rate_limited_heavy`/`rate_limited_fanout`/`busy`, per-host `createUpstreamCircuitBreaker()`, `provenance.corpus_scope`/`scope_excludes`; controls `C49`–`C52`; compound `scanSkillBundle()` (`mcp-pin scan --skill-dir <dir>`); and deterministic ITR `createObservationHandle()`/`interrogateObservation()`.
 
 ## v0.13.0 Opt-In Extensions (A: Agent CLI Contract & C43–C48; B: Runtime Hardening & Evidence)
 
