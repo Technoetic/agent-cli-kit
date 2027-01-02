@@ -330,7 +330,7 @@ test('PG preflight SQL exports and C27/C37-C40 static audit rules catch target a
   assert.equal(pgCli.json.tls_pqc_audit_sql, PG_TLS_PQC_AUDIT_SQL);
   assert.equal(pgCli.json.rls_policy_audit_sql, RLS_POLICY_AUDIT_SQL);
 
-  assert.equal(AUDIT_CONTROLS.length, 52);
+  assert.equal(AUDIT_CONTROLS.length, 53);
   const ids = AUDIT_CONTROLS.map((c) => c.id);
   for (const id of ['C37', 'C38', 'C39', 'C40']) assert.ok(ids.includes(id));
 

@@ -123,7 +123,7 @@ const COMMAND_SCHEMAS = Object.freeze({
     flags: ['--track', '--schema', '--table', '--view', '--columns', '--app-role', '--agent-role', '--tenant-column', '--db-name'],
   },
   audit: {
-    description: 'Static 52-control audit (C01-C52) for agent CLI/API/SQL/plugin/skill repos (--format sarif supports baseline/suppressions).',
+    description: 'Static 53-control audit (C01-C53) for agent CLI/API/SQL/plugin/skill repos (--format sarif supports baseline/suppressions).',
     usage: 'agent-cli-kit audit --project <dir> [--format json|sarif] [--baseline <sarif-file>] [--suppressions <json-file>] [--fail-on-finding] [--fail-on-incomplete]',
     flags: ['--project', '--format', '--baseline', '--suppressions', '--fail-on-finding', '--fail-on-incomplete'],
   },

@@ -134,3 +134,11 @@ export function badByokAndDelegation(req) {
     autoApprove: true, // C52 silent binary auto-approval
   };
 }
+
+export function badPgSimpleQueryAndDollarQuote(db, id, roleArg) {
+  // C53: unparameterized dynamic simple-query string & fixed dollar-quote DO interpolation
+  const q1 = db.query(`SELECT * FROM orders WHERE id = ${id}; DISCARD ALL`);
+  const q2 = db.query(`DO $tag$ BEGIN PERFORM set_config('app.role', '${roleArg}', false); END $tag$`);
+  return [q1, q2];
+}
+

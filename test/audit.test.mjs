@@ -12,7 +12,7 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 test('examples/good-service passes all 52 controls with 0 findings', () => {
   const report = auditProject(path.join(root, 'examples/good-service'));
   assert.equal(report.ok, true);
-  assert.equal(report.controls_total, 52);
+  assert.equal(report.controls_total, 53);
   assert.equal(report.scanned_files, 5);
   assert.equal(report.findings_count, 0);
 });

@@ -148,7 +148,7 @@ test('Stage 1 PG hardening: PG_PRIVILEGE_AUDIT_SQL, assertNoPgNulBytes (CVE-2026
 });
 
 test('Stage 1 audit controls: C27 (PG 18.7/17.12 + pg-protocol 1.16.2), C31 (pg_read_file/lo_import/COPY PROGRAM), C41 & C42', () => {
-  assert.equal(AUDIT_CONTROLS.length, 52);
+  assert.equal(AUDIT_CONTROLS.length, 53);
   const ids = AUDIT_CONTROLS.map((c) => c.id);
   assert.ok(ids.includes('C41') && ids.includes('C42'));
 
@@ -908,7 +908,7 @@ test('Stage 3 DPoP algorithm agility: RFC 9864 Ed25519, allowedAlgorithms, AKP t
   // CLI doctor surfaces dpop_algorithms and CLI dpop verify honors allowed_algorithms
   const doc = await runCli(['doctor']);
   assert.equal(doc.code, EXIT_CODES.OK);
-  assert.equal(doc.json.controls_count, 52);
+  assert.equal(doc.json.controls_count, 53);
   assert.deepEqual(doc.json.dpop_algorithms.supported, [...caps.supported]);
 
   const cliDpopOk = await runCli(['dpop', 'verify', '--params-stdin'], {
