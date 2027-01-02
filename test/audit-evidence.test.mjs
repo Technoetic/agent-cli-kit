@@ -39,7 +39,7 @@ test('empty, comment-only, configuration-only, oversized-only and malformed UTF-
       assert.equal(r.ok, false);
       assert.equal(r.verdict, 'incomplete');
       assert.equal(r.incomplete, true);
-      assert.equal(r.unmeasured_controls.length, 52);
+      assert.equal(r.unmeasured_controls.length, 53);
       assert.equal(r.scanned_files, file && /empty|comment|flags/.test(file[0]) ? 1 : 0);
       const check = run(['audit', '--project', folder, '--fail-on-incomplete']);
       assert.equal(check.status, EXIT_CODES.TEMPFAIL);

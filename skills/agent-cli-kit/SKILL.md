@@ -35,7 +35,7 @@ Read `docs/voice-answers.md` for the contract. Use the three offline fixtures be
    ```bash
    node bin/agent-cli-kit.mjs schema
    ```
-2. **Audit an existing CLI/API/Python/SQL repo against all 52 controls (`C01`–`C52`):**
+2. **Audit an existing CLI/API/Python/SQL repo against all 53 controls (`C01`–`C53`):**
    ```bash
    node bin/agent-cli-kit.mjs audit --project <target-dir> --fail-on-finding
    ```
@@ -62,7 +62,13 @@ Read `docs/voice-answers.md` for the contract. Use the three offline fixtures be
 
 ## Honest Scope Limits
 
-- Static audit (`C01`–`C52`) checks source text only (including upgraded `C27` PG CVE-2026-14666/120154 + `pg-protocol` 1.16.2 + PgBouncer 1.26.2, `C31` `pg_read_file`/`COPY PROGRAM`, `C32`–`C40`, `C41`–`C48`, and v0.14.0 `C49`–`C52` shared-host port/process hygiene, uncommitted ephemeral scripts, BYOK secret headers, wildcard delegation & silent binary auto-approval) and prints `scanned_files`, `skipped_files`, per-control evidence, and incomplete reasons. Use `--fail-on-incomplete` when the task requires measured scope. Always complement static checks with live PostgreSQL role tests (`PG_PRIVILEGE_AUDIT_SQL`), Ingress `Authorization` header pass-through checks, and `EXPLAIN ANALYZE` index verification.
+- Static audit (`C01`–`C53`) checks source text only (including upgraded `C27` PG CVE-2026-14666/120154 + `pg-protocol` 1.16.2 + PgBouncer 1.26.2, `C31` `pg_read_file`/`COPY PROGRAM`, `C32`–`C40`, `C41`–`C48`, `C49`–`C52`, and v0.15.0 `C53` PG simple-query smuggling & fixed dollar-quote `DO $tag$` interpolation) and prints `scanned_files`, `skipped_files`, per-control evidence, and incomplete reasons. Use `--fail-on-incomplete` when the task requires measured scope. Always complement static checks with live PostgreSQL role tests (`PG_PRIVILEGE_AUDIT_SQL`, `PG_SESSION_RESET_SQL`), Ingress `Authorization` header pass-through checks, and `EXPLAIN ANALYZE` index verification.
+
+## v0.15.0 Opt-In Extensions (PG CVE-2026-126196/126197, Revocation Closure, ProtoGuard FSM, Completeness Receipts & BioQ/AstroQ/NextRxiv Deltas)
+
+- **PostgreSQL & SARIF (`lib/audit.mjs`, `lib/pg.mjs`, `lib/sarif.mjs`):** Static control `C53` (53 controls total), `PG_SESSION_RESET_SQL`, IntentGuard `validateReadOnlySqlRecovery()`, SARIF OWASP Agentic Top 10 tags + path normalization + pre-emission secret/BYOK redaction + `verifySarifManifest()`.
+- **Revocation closure, FSM gates & completeness receipts (`lib/task-auth.mjs`, `lib/audit-chain.mjs`, `lib/proxy.mjs`):** `createAuthorityEpochRegistry()` / `verifyRevocationClosureReceipt()` (3-value `CLOSED | PARTIAL | UNKNOWN`), `validateAuthorizationDetails()` opt-in `may_act`/`forbidBatchTokenAtRs`, ProtoGuard `createProtocolGate()`, `createCapabilitySession().kill()`/`isKilled()` + epoch/protocol hooks, `signCompletenessReceipt()`/`verifyCompletenessReceipt()`, `verifyAuditReceiptSignature()` `pinned` vs `offered_unpinned` trust anchor, and `proxy.sealCompletenessReceipt()`/`mediatedAuditStats()`.
+- **Forensics, caching, skills & service deltas (`lib/policy-replay.mjs`, `lib/read-result.mjs`, `lib/compact.mjs`, `lib/scrubber.mjs`, `lib/mcp-pin.mjs`, `lib/transport.mjs`, `lib/ratelimit.mjs`, `lib/idempotency.mjs`, `lib/scaffold.mjs`):** MEDISLICE `sliceCausalChain()`, Perron `rankGuardPlacement()`, Batch-LRU + admission-gated `createObservationCache()`, lossless `foldRepeatedRows()`/`unfoldRepeatedRows()`, `detectDismissiveAsides()` / `PROMPT_DISMISSIVE_ASIDE_BYPASS`, `createPayloadVault()`, `scanSkillCollection()`, `scanGatedPinRefresh()`, `buildDryRunConfirmContract()` `pre_execution_check`, BioQ (`X-BioQ-Cache`, `410`/`413`/`416`/`422`/`403 locked`, `isObservationHandleStale`, `extractEmptyHints`, `buildDescribeCensus`, `reliability_verdict`/`hypothesis` fail-closed, `verifyGroundedNumbers` unit/sign normalize & `forbidForcedRepair`), AstroQ (`stripCrossOriginAuthOnRedirect`, `buildLocalOnlyParams`, `signin_url`, `mode_used`, chunk counts, `canary_ok`/`model_id`/`weights_sha256_prefix`/`build_sha256`), and NextRxiv (`sanitizePublicRemoteUrl`, `key_version`/`key_rules`/`actor_kind`/`data_trust_notice`, `buildChildSafeEnv`, hardened `install-cli.sh`).
 
 ## v0.14.0 Opt-In Extensions (A: Runtime Mediation, Multi-Path Canonicalisation & Policy Replay; B: NextRxiv/BioQ/AstroQ API Diffs, C49–C52, Skill Scan & ITR Handles)
 

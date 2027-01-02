@@ -2,9 +2,9 @@
 
 **한국어** · [English](README.en.md)
 
-외부 런타임 의존성이 없는 Node.js(`>=22.16.0`) 툴킷이자 3개 호스트(Claude Code · Codex · Antigravity) 공용 플러그인입니다. AI 에이전트가 MES·ERP·티켓팅·텔레메트리 같은 원격 운영 시스템을 **읽기 전용**으로 안전하게 조회할 수 있도록 70바이트 API 키, Tier-1 자격 증명 주입 프록시(DNS 리바인딩 방지 dial pinning + 요청 스머글링 차단), 위변조 방지 감사 체인, MCP `2026-07-28` OAuth 2.1/CIMD 검증·스킬 번들 고정·정적 스캐너, RFC 9449 DPoP(RFC 9864/9964)·ML-DSA 서명, PostgreSQL Track A/B 격리 DDL, Heartbeat 다중 슬롯 추측 프리페치·백채널 음성 응답기·상주 데몬, 52개 정적 보안 감사기(`C01`–`C52`)를 제공합니다.
+외부 런타임 의존성이 없는 Node.js(`>=22.16.0`) 툴킷이자 3개 호스트(Claude Code · Codex · Antigravity) 공용 플러그인입니다. AI 에이전트가 MES·ERP·티켓팅·텔레메트리 같은 원격 운영 시스템을 **읽기 전용**으로 안전하게 조회할 수 있도록 70바이트 API 키, Tier-1 자격 증명 주입 프록시(DNS 리바인딩 방지 dial pinning + 요청 스머글링 차단 + FSM 프로토콜 게이트), 위변조 방지 감사 체인·완전성 영수증, MCP `2026-07-28` OAuth 2.1/CIMD 검증·스킬 번들 고정·정적 스캐너, RFC 9449 DPoP(RFC 9864/9964)·ML-DSA 서명, PostgreSQL Track A/B 격리 DDL, Heartbeat 다중 슬롯 추측 프리페치·백채널 음성 응답기·상주 데몬, 53개 정적 보안 감사기(`C01`–`C53`)를 제공합니다.
 
-[![Verify CI](https://github.com/Technoetic/cli-kit/actions/workflows/verify.yml/badge.svg)](https://github.com/Technoetic/cli-kit/actions/workflows/verify.yml) ![Node.js >= 22.16.0](https://img.shields.io/badge/node-%3E%3D22.16.0-339933) ![Zero runtime dependencies](https://img.shields.io/badge/dependencies-0-0E7490) ![52 static controls](https://img.shields.io/badge/controls-52%20(C01--C52)-1D4ED8) ![MIT License](https://img.shields.io/badge/license-MIT-475569)
+[![Verify CI](https://github.com/Technoetic/cli-kit/actions/workflows/verify.yml/badge.svg)](https://github.com/Technoetic/cli-kit/actions/workflows/verify.yml) ![Node.js >= 22.16.0](https://img.shields.io/badge/node-%3E%3D22.16.0-339933) ![Zero runtime dependencies](https://img.shields.io/badge/dependencies-0-0E7490) ![53 static controls](https://img.shields.io/badge/controls-53%20(C01--C53)-1D4ED8) ![MIT License](https://img.shields.io/badge/license-MIT-475569)
 
 <!-- md-viz:start:example -->
 <picture>
@@ -19,6 +19,7 @@
 
 **[v0.12.2](docs/releases/v0.12.2.md)**부터 저장소 주소는 [Technoetic/cli-kit](https://github.com/Technoetic/cli-kit)입니다. 패키지·플러그인 ID와 실행 명령은 `agent-cli-kit`을 유지합니다. 기존 복제본은 `git remote set-url origin https://github.com/Technoetic/cli-kit.git`으로 연결 주소를 갱신할 수 있습니다.
 
+**v0.15.0:** PostgreSQL simple-query 스머글링(CVE-2026-126196)·고정 달러 인용 `DO $tag$` 보간(CVE-2026-126197) 정적 통제 **`C53`**(총 **53개, `C01`–`C53`**)과 `PG_SESSION_RESET_SQL`·IntentGuard 읽기 전용 SQL 복구 검증기(`validateReadOnlySqlRecovery`), SARIF 무음 드롭 검증(`verifySarifManifest`)·OWASP Agentic 태그·시크릿/BYOK 마스킹, 권한 에포크 취소 폐쇄 레지스트리(`createAuthorityEpochRegistry`, 3값 `CLOSED|PARTIAL|UNKNOWN` + `may_act`/배치 토큰 RS 거부), ProtoGuard FSM 프로토콜 게이트(`createProtocolGate`)·즉시 킬 스위치(`session.kill()`), Blame Laundering 방지 외부 완전성 영수증(`signCompletenessReceipt`/`verifyCompletenessReceipt`·`proxy.sealCompletenessReceipt()`), MEDISLICE 역방향 인과 슬라이싱(`sliceCausalChain`)·Perron 고유벡터 가드 배치(`rankGuardPlacement`), Batch-LRU 관측 캐시(`createObservationCache`)·무손실 열 접기(`foldRepeatedRows`/`unfoldRepeatedRows`), 방관 구문 탐지(`detectDismissiveAsides`)·스킬 컬렉션 충돌/하네스 평가(`scanSkillCollection`)·스캔 선행 핀 갱신(`scanGatedPinRefresh`), BioQ/AstroQ/NextRxiv 미흡수 계약(`X-BioQ-Cache`, `410`/`413`/`416`/`422`/`403 locked`, `isObservationHandleStale`, `extractEmptyHints`, `buildDescribeCensus`, `createPayloadVault`, `stripCrossOriginAuthOnRedirect`, `sanitizePublicRemoteUrl`, `buildLocalOnlyParams`, `buildChildSafeEnv`, 강화 `install-cli.sh`, `pinned` vs `offered_unpinned` 키 신뢰 앵커)을 추가했습니다. [릴리스 노트](docs/releases/v0.15.0.md)
 **v0.14.0:** Tier-1 프록시에 선택형 런타임 작업 여권·단조 감쇠 위임·능력 세션 중재(`taskPassportPolicy` `forbidWildcard`/RFC 9396 `authorization_details`, `draft-hamr-oauth-agent-delegation-05` `Agent-Delegation` 체인, CapFlow `createCapabilitySession`/`quarantineAgentMessage`)와 중재자 서명 DSSE 행위 영수증(`actionReceiptSigner`)을 연결했습니다. 비가환 유계 BFS 다경로 정규화(`canonicalizeMultiPath`, `mcp-pin scan --multipath`)·이모지 변이 선택자 은닉 탐지(`detectEmojiSmuggling`), 오프라인 정책 리플레이 시뮬레이터(`lib/policy-replay.mjs`, `audit-log replay`), NextRxiv `v3.0.0`(2단계 `dry_run`→`digest`→`confirm`·명시적 시간대 강제·64 KiB 비밀 스니프·BYOK 헤더 마스킹·`529`)·BioQ `v1.0.0`(`403` 비과금 자격 오류 5종)·AstroQ `v1.26.0`(`rate_limited_heavy`/`fanout`/`busy`·호스트별 회로차단·`corpus_scope`) 계약 차분, 복합 스킬 번들 스캐너(`scanSkillBundle`, `mcp-pin scan --skill-dir`), 결정적 ITR 핸들 질의(`createObservationHandle`/`interrogateObservation`)를 추가하고 정적 통제를 **52개(`C01`–`C52`)**로 확장했습니다. [릴리스 노트](docs/releases/v0.14.0.md)
 **v0.13.0:** CLI-First 9원칙 실측(1페이지 명령 인덱스·점진 공개 2단계 `buildTwoStageIndex`·병렬 안전 읽기 계약·원시 스택트레이스 금지 `formatCliError`), 첫 청크 선택 `rankFirstChunk`와 `read-result --rank-first-chunk`, BabelTox/theriac 유사문자 폴딩·번역문 동시 스캔(`scanPromptDefenseText`/`scanTranslations`), 스킬 공급망 `C41` 확장·`pinSkillBundle().executables[]`, 파일시스템 capability 세탁 분류(`classifyToolCapabilities` 경로 인자 승격·`detectPathTraversalArgs`·`generateToolPolicy`), 비-HTTP egress `C46`·`createPinnedLookup`, UDS 권한 `C47`·`listenHardenedUnixSocket`/`proxy --socket-mode`, 재시도 안전 계약(`buildRetrySafetyContract`/`describeRetryPlan`), 태스크 패스포트·`act` 토큰 체인(`lib/task-auth.mjs`), in-toto Statement v1·DSSE 봉투·타임스탬프 앵커를 추가하고 정적 통제를 **48개(`C01`–`C48`)**로 확장했습니다. [릴리스 노트](docs/releases/v0.13.0.md)
 **v0.12.0:** PostgreSQL 2026 CVE(`PG_PRIVILEGE_AUDIT_SQL`·NUL 바이트 가드·`C27`/`C31` 업그레이드)와 `C41`–`C42`(42개 통제), 브로커/SSRF 비정규 IPv4·스머글링·`Content-Disposition` 차단, MCP `2026-07-28` OAuth 2.1/CIMD 검증기·스킬 번들 고정·정적 스캐너(`mcp-pin scan`), BioQ/AstroQ 청구 가능성·다중 패널·수치 근거 검증 계약 및 `landrun` 템플릿, Heartbeat 다중 슬롯 추측 프리페치·백채널/렌더링 접두사(Node↔Python), DPoP RFC 9864 `Ed25519`·RFC 9964 `ML-DSA-65` 민첩성을 추가했습니다. [릴리스 노트](docs/releases/v0.12.0.md)
@@ -45,7 +46,7 @@ node bin/agent-cli-kit.mjs voice plan --params-file examples/voice/plan.json
 node bin/agent-cli-kit.mjs voice score --params-file examples/voice/score.json
 ```
 
-3. 70바이트 읽기 전용 키를 발급하고 정상/불량 기준 프로젝트를 52개 보안 통제로 정적 감사합니다.
+3. 70바이트 읽기 전용 키를 발급하고 정상/불량 기준 프로젝트를 53개 보안 통제로 정적 감사합니다.
 
 ```sh
 node bin/agent-cli-kit.mjs key mint --vendor agk --env live
@@ -73,13 +74,13 @@ node scripts/bench-voice-daemon.mjs
 |---|---|
 | 검증된 단건 수량을 한국어·영어 음성 문장으로 투영하고 Heartbeat 다중 슬롯 추측 프리페치·백채널·렌더링 접두사·바지인·턴 예산을 관리 | `voice answer` · `voice plan` · `voice score` · `lib/voice-session.mjs` · `python/agent_cli_voice.py` · [`docs/voice-answers.md`](docs/voice-answers.md) |
 | 70바이트 읽기 전용 API 키 발급, 0-I/O CRC32 검증, Gitleaks 규칙 생성 | `key mint\|verify\|gitleaks` · `lib/key.mjs` · [70바이트 통합 키 형식](#70바이트-통합-키-형식) |
-| 에이전트 샌드박스에 원문 키를 숨기고 로컬 프록시에서 Bearer 주입·인코딩 마스킹·스머글링 차단·감사 체인 기록 | `proxy` · `audit-log verify` · `lib/proxy.mjs` · `lib/audit-chain.mjs` |
-| CLI·API·PostgreSQL·플러그인·스킬 코드를 52개 통제(`C01`–`C52`)와 SARIF로 감사 | `audit` · `lib/audit.mjs` · [`docs/controls.md`](docs/controls.md) |
-| 관리형(Track A) 또는 전용(Track B) PostgreSQL 읽기 격리 DDL, NUL 가드 및 DBA 사전 점검 SQL 생성 | `pg-sql --track a\|b` · `lib/pg.mjs` · [정직한 적용 범위 한계](#정직한-적용-범위-한계) |
+| 에이전트 샌드박스에 원문 키를 숨기고 로컬 프록시에서 Bearer 주입·인코딩 마스킹·스머글링 차단·FSM 게이트·감사 체인·완전성 영수증 기록 | `proxy` · `audit-log verify` · `lib/proxy.mjs` · `lib/audit-chain.mjs` |
+| CLI·API·PostgreSQL·플러그인·스킬 코드를 53개 통제(`C01`–`C53`)와 SARIF로 감사 | `audit` · `lib/audit.mjs` · [`docs/controls.md`](docs/controls.md) |
+| 관리형(Track A) 또는 전용(Track B) PostgreSQL 읽기 격리 DDL, NUL 가드, 세션 초기화 SQL 및 읽기 전용 SQL 복구 검증기 | `pg-sql --track a\|b` · `lib/pg.mjs` · [정직한 적용 범위 한계](#정직한-적용-범위-한계) |
 | 서명된 Keyset 페이지 커서, RateLimit 헤더, Unicode/Spotlighting 정화, MCP OAuth 2.1/CIMD·RFC 9449/9864/9964 DPoP·ML-DSA 서명 | `cursor sign\|verify` · `ratelimit build` · `scrub` · `dpop verify` · `lib/transport.mjs` · `lib/dpop.mjs` · `lib/http-message-signature.mjs` |
-| 읽기 응답 압축, 3값 인식·청구 가능성·다중 패널·수치 근거 검증, 유계 SSE, 호출 예산, ETag/304 캐시 적용 | `lib/read-result.mjs` · `lib/compact.mjs` · `lib/overview.mjs` · [`docs/read-result.md`](docs/read-result.md) |
+| 읽기 응답 압축·열 접기, 3값 인식·청구 가능성·다중 패널·수치 근거 검증, Batch-LRU 관측 캐시, 유계 SSE, 호출 예산, ETag/304 캐시 적용 | `lib/read-result.mjs` · `lib/compact.mjs` · `lib/overview.mjs` · [`docs/read-result.md`](docs/read-result.md) |
 | 저지연 음성 빠른 경로(`--voice`, `--prefer-snapshot`)와 상주 루프백 데몬 실행 | `lib/voice.mjs` · `lib/voice-daemon.mjs` · [음성 지연과 상주 데몬](#음성-지연과-상주-데몬) |
-| MCP 도구/프롬프트/리소스/지시문·스킬 번들 고정, 정적 스캔(`scan`), 충돌/오타 탐지, Landlock·인스톨러 스캐폴딩 | `mcp-pin sign\|verify\|scan\|capabilities\|collisions` · `scaffold --include-installer` |
+| MCP 도구/프롬프트/리소스/지시문·스킬 번들 고정, 컬렉션/스캔 선행 핀 갱신, 충돌/오타 탐지, Landlock·인스톨러 스캐폴딩 | `mcp-pin sign\|verify\|scan\|capabilities\|collisions` · `scaffold --include-installer` |
 
 ## 오프라인 음성 응답 체험
 
@@ -97,7 +98,7 @@ $ python -I -B python/agent_cli_voice.py answer --params-file examples/voice/ans
 <!-- md-viz:start:architecture -->
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/art/architecture-dark.svg">
-  <img src="docs/art/architecture.svg" width="640" alt="세 호스트와 음성 워커가 무의존 계층을 공유한다. AI 코딩 호스트, 음성 워커 → CLI Kit v0.14.0 (런타임 의존성 0): CLI · 감사, 프록시 · 키, 음성 데몬 → 원격 읽기 API, PostgreSQL">
+  <img src="docs/art/architecture.svg" width="640" alt="세 호스트와 음성 워커가 무의존 계층을 공유한다. AI 코딩 호스트, 음성 워커 → CLI Kit v0.15.0 (런타임 의존성 0): CLI · 감사, 프록시 · 키, 음성 데몬 → 원격 읽기 API, PostgreSQL">
 </picture>
 <!-- md-viz:end:architecture -->
 
@@ -122,7 +123,7 @@ sequenceDiagram
 ```
 
 <details>
-<summary>v0.14.0 전체 모듈·명령·표준 보장 명세 (22개 영역)</summary>
+<summary>v0.15.0 전체 모듈·명령·표준 보장 명세 (22개 영역)</summary>
 
 | 모듈 / 명령 | 기능 | 핵심 표준 및 보장 |
 |---|---|---|
@@ -131,22 +132,22 @@ sequenceDiagram
 | `python/voice_reader.py` | 단일 지속 TLS 연결을 쓰는 선택형 신뢰 호스트 전용 리더 | Operator 고정 수량 조회 1종, 자동 리다이렉트·재시도 없음, 공유 호출 예산 |
 | `lib/key.mjs` · `key mint\|verify\|gitleaks` | 고정폭 **70바이트** 키(`<3B>_ro_(live\|test)_<8B-Crockford-Base32>_<43B-Base62><6B-CRC32>`), 0-I/O 오타·인접 치환 필터, O(1) 페퍼 `HMAC-SHA256` + `timingSafeEqual` + 지연 재해시, Gitleaks TOML 생성기 | NIST SP 800-63B-4 (`256.03 bits` 엔트로피), 단일 문자 오타 및 인접 치환 100% 0-I/O 거부 |
 | `lib/cursor.mjs` · `cursor sign\|verify` | `key_id`, `route`, 정규화 `filter_hash`, `snapshot_cutoff_utc`, `exp`에 묶인 `HMAC-SHA256` Keyset 커서 | 엄격 커서 v2(모호한 JSON 거부, 키·경로·필터 결속); 구 v1 커서는 재시작 필요 |
-| `lib/proxy.mjs` · `proxy` | Tier-1 로컬 자격 증명 주입 HTTP 프록시(루프백, Unix 소켓, Windows Named Pipe `\\.\pipe\...`; 선택형 `--socket-mode` UDS 권한 하드닝); 중복 싱글톤 스머글링 헤더 차단(`400 REQUEST_SMUGGLING_BLOCKED`), `Content-Disposition` 제거, `Host` 포트 범위 검증, 단일 DNS 다이얼 고정 `ssrfGuard`, `clientToken` 센티넬(407/403), `--audit-chain`, `redactEncodedSecrets`, RFC 9110 `304`/`204`, v0.14.0 선택형 런타임 중재(`taskPassportPolicy`, `delegationPolicy`, `capabilitySession`)·DSSE `actionReceiptSigner` | 에이전트 샌드박스 내 원문 키 `0 B`, `sandbox-conformance` 브로커 계약·Step-Zero 방어, `GET`/`HEAD` 허용 목록, `no-store` 강제 |
-| `lib/audit-chain.mjs` · `audit-log verify` | 변조 탐지 가능 SHA-256 해시 체인 JSONL, RFC 6962 Merkle 포함 증명, Ed25519 에포크 영수증 서명·검증, in-toto Statement v1·DSSE 봉투(`buildInTotoStatement`/`signDsseEnvelope`/`verifyDsseEnvelope`)·RFC 3161 타임스탬프 앵커 필드(`attachTimestampAnchor`/`verifyTimestampAnchor`, 오프라인 일관성 검사) | 프록시 감사 로그 무결성 오프라인 검증(`--file`/`--receipt`/`--public-key`) |
-| `lib/policy-replay.mjs` · `audit-log replay` | 기록된 JSONL 감사 로그에 후보 메서드·경로·도구·할당량·출처(`agent_created` vs `pre_existing`)·사후 정리 정책을 오프라인 리플레이해 거부율(`bps`)·규칙별 마찰 리포트(`agent-cli-kit/policy-replay/v1`) 산출 | 오프라인 회귀 시뮬레이션, 네트워크·실서비스 호출 0회 |
-| `lib/pg.mjs` · `pg-sql --track a\|b` | 풀별 `createAgentTypes()`, `normalizePgTimestamptz`, `assertNoPgNulBytes()`(CVE-2026-142201), Track A(`PGC_USERSET` 7개 파라미터) vs Track B(전용 PG DDL) + `PG_PRIVILEGE_AUDIT_SQL`/`SEARCH_PATH_AUDIT_SQL`/`PG_STATS_EXT_AUDIT_SQL`/`PG_TLS_PQC_AUDIT_SQL`/`RLS_POLICY_AUDIT_SQL` | PG 17/18 CI 라이브 DDL·권한 감사 검증; CVE-2026-14666/120154/85620/87911 사전 점검 |
-| `lib/scrubber.mjs` · `scrub` | 비가시 Unicode Tags(`U+E0000`–`U+E007F`), BiDi/Format(`\p{Cf}`), 제어 문자 제거; 이모지 변형 선택자 스머글링 탐지(`detectEmojiSmuggling`); Spotlighting 프레이밍(`delimit` / `datamark`); 원문·인코딩(`encodeSecretVariants`/`redactEncoded`)·BYOK 헤더(`redactByokHeaders`) 마스킹 및 64 KiB 업로드 전 시크릿 스니프(`sniffSecretBuffer`) | OWASP `ASI01`, Hines et al. (`arXiv:2403.14720`), NextRxiv 64 KiB 사전 검사 |
-| `lib/ratelimit.mjs` · `ratelimit build` | IETF `draft-ietf-httpapi-ratelimit-headers-12` (`a`/`w`/`c`/`RateLimit-Partition`)와 RFC 9110 `Retry-After`, `X-RateLimit-Kind`·`classifyRateLimitError()`(`rate_limited_heavy`/`rate_limited_fanout`/`busy`/`529 overloaded`) 및 호스트별 지수 쿨다운 서킷 브레이커(`createUpstreamCircuitBreaker`) | 상호 운용 가능한 `429`/`529` 속도 조절 + 구 `r`/`t` 초안 헤더 탐지 |
-| `lib/transport.mjs` · `lib/errors.mjs` | RFC 10095/9700 URL·비정규 IPv4/NAT64 SSRF 가드; MCP `2026-07-28` 오프라인 OAuth 2.1 검증기(`validateProtectedResourceMetadata`, `validateClientIdMetadataUrl`, `validateClientIdMetadataDocument`, `verifyTokenAudienceAndIssuer`); `sysexits` 8종 종료 코드 + RFC 9457, `formatCliError(err, { maxBytes })` 유계 문제 응답; `createPinnedLookup()`(1회 해석·IP 고정), `analyzeLexicalPath()`/`hasLexicalTraversal()`(C45 규칙), `listenHardenedUnixSocket()`(C47) | fetch 전 미지원 플래그·오버라이드 IPv4·비안전 메타데이터 차단; RFC 9728/8707/9207/CIMD 준수 |
-| `lib/compact.mjs` · `lib/overview.mjs` | 읽기 최적화(`compactRow`/`clampPageSize`), 2단계 점진 공개 `buildTwoStageIndex()`, 첫 청크 선택 `rankFirstChunk()`, `buildOverviewResult()`, `verifyTotalsConsistency()`, `createCallBudget()`, 다중 패널 요약 `buildMultiPanelSummary()` (`agent-cli-kit/multi-panel/v1`) | OWASP API4:2023; BioQ `/overlay` 부분 실패 허용·실측/미측정 분리 계약; 의존성 0 |
-| `lib/audit.mjs` · `audit` | 52개 정적 보안 통제(`C01`–`C52`) 감사기 + SARIF 2.1.0; `C43`–`C48` 및 v0.14.0 `C49` 공유 호스트 고정 포트/이웃 프로세스 종료, `C50` 미커밋 임시 스크립트 실행, `C51` 미마스킹 BYOK 비밀 헤더, `C52` 와일드카드 위임·무음 자동 승인 | 정상 픽스처 0건(미측정 통제 구분 표시); 불량 픽스처 52/52 통제 전부 탐지 |
-| `lib/read-result.mjs` | 제한된 생성 CLI 결과 계약(v1/v2/v3 + 음성 빠른 경로), 3값 `epistemic_verdict`, `extractClaimReadiness()`, `validateFilterEnum()`, `verifyGroundedNumbers()`, `extractProvenance()`(`corpus_scope`/`scope_excludes`), `extractCacheHonesty()`, `normalizeFreshnessSnapshot()`, `classifyUpstreamFailure()`(BioQ 미과금 `403`·NextRxiv `409`/`422`/`529` 포함), `describeCursorFeedMode()`, ITR 핸들(`createObservationHandle`/`interrogateObservation`), `readBoundedSse()`, `--rank-first-chunk` | 호출당 1페이지, 1 MiB UTF-8 상한; BioQ/AstroQ/NextRxiv 인식론·수치 근거 검증 계약; [docs/read-result.md](docs/read-result.md) |
+| `lib/proxy.mjs` · `proxy` | Tier-1 로컬 자격 증명 주입 HTTP 프록시(루프백, Unix 소켓, Windows Named Pipe `\\.\pipe\...`; 선택형 `--socket-mode` UDS 권한 하드닝); 중복 싱글톤 스머글링 헤더 차단(`400 REQUEST_SMUGGLING_BLOCKED`), `Content-Disposition` 제거, `Host` 포트 범위 검증, 단일 DNS 다이얼 고정 `ssrfGuard`, `clientToken` 센티넬(407/403), `--audit-chain`, `redactEncodedSecrets`, RFC 9110 `304`/`204`, 선택형 런타임 중재(`taskPassportPolicy`, `delegationPolicy`, `capabilitySession`, `protocolGate`)·DSSE `actionReceiptSigner`·`sealCompletenessReceipt()` | 에이전트 샌드박스 내 원문 키 `0 B`, `sandbox-conformance` 브로커 계약·Step-Zero·ProtoGuard·Blame Laundering 방어, `GET`/`HEAD` 허용 목록, `no-store` 강제 |
+| `lib/audit-chain.mjs` · `audit-log verify` | 변조 탐지 가능 SHA-256 해시 체인 JSONL, RFC 6962 Merkle 포함 증명, Ed25519 에포크 영수증(`pinned` vs `offered_unpinned` 신뢰 앵커 구분), 외부 게이트웨이 완전성 영수증(`signCompletenessReceipt`/`verifyCompletenessReceipt`), in-toto Statement v1·DSSE 봉투·RFC 3161 타임스탬프 앵커 필드 | 프록시 감사 로그 무결성 및 꼬리 절단·누락 오프라인 검증(`--file`/`--receipt`/`--public-key`) |
+| `lib/policy-replay.mjs` · `audit-log replay` | 기록된 JSONL 감사 로그에 후보 메서드·경로·도구·할당량·출처(`agent_created` vs `pre_existing`)·사후 정리 정책을 오프라인 리플레이해 거부율(`bps`)·규칙별 마찰 리포트 산출 + MEDISLICE 역방향 인과 슬라이싱(`sliceCausalChain`)·Perron 고유벡터 가드 배치 순위(`rankGuardPlacement`) | 오프라인 회귀 시뮬레이션·사후 포렌식, 네트워크·실서비스 호출 0회 |
+| `lib/pg.mjs` · `pg-sql --track a\|b` | 풀별 `createAgentTypes()`, `normalizePgTimestamptz`, `assertNoPgNulBytes()`(CVE-2026-142201), `PG_SESSION_RESET_SQL`(CVE-2026-126196), IntentGuard `validateReadOnlySqlRecovery()`, Track A(`PGC_USERSET` 7개 파라미터) vs Track B(전용 PG DDL) + 5종 DBA 사전 점검 SQL | PG 17/18 CI 라이브 DDL·권한 감사 검증; CVE-2026-14666/120154/85620/87911/126196/126197 방어 |
+| `lib/scrubber.mjs` · `scrub` | 비가시 Unicode Tags(`U+E0000`–`U+E007F`), BiDi/Format(`\p{Cf}`), 제어 문자 제거; 이모지 변형 선택자 스머글링 탐지(`detectEmojiSmuggling`); 방관 구문 탐지(`detectDismissiveAsides`); LLM 이전 페이로드 볼트(`createPayloadVault`); Spotlighting 프레이밍(`delimit` / `datamark`); 원문·인코딩·BYOK 헤더 마스킹 및 64 KiB 업로드 전 시크릿 스니프(`sniffSecretBuffer`) | OWASP `ASI01`, Hines et al. (`arXiv:2403.14720`), `arXiv:2612.48035`, BioQ `[SEQ1]`·NextRxiv 64 KiB 사전 검사 |
+| `lib/ratelimit.mjs` · `ratelimit build` | IETF `draft-ietf-httpapi-ratelimit-headers-12` (`a`/`w`/`c`/`RateLimit-Partition`)와 RFC 9110 `Retry-After`, `X-BioQ-Cache`, `X-RateLimit-Kind`·`classifyRateLimitError()`(`rate_limited_heavy`/`rate_limited_fanout`/`busy`/`529 overloaded`, AstroQ `signin_url`) 및 호스트별 지수 쿨다운 서킷 브레이커(`createUpstreamCircuitBreaker`) | 상호 운용 가능한 `429`/`529` 속도 조절 + 구 `r`/`t` 초안 헤더 탐지 |
+| `lib/transport.mjs` · `lib/errors.mjs` | RFC 10095/9700 URL·비정규 IPv4/NAT64 SSRF 가드; 교차 출처 리다이렉트 인증 제거(`stripCrossOriginAuthOnRedirect`), 공개 리모트 URL 정화(`sanitizePublicRemoteUrl`), 로컬 미러 전용 `buildLocalOnlyParams()`; MCP `2026-07-28` 오프라인 OAuth 2.1 검증기; `sysexits` 8종 종료 코드(`410`/`416` → `DATAERR`) + RFC 9457, `formatCliError()`; `createPinnedLookup()`, `analyzeLexicalPath()`, `listenHardenedUnixSocket()` | fetch 전 미지원 플래그·오버라이드 IPv4·비안전 메타데이터·교차 출처 인증 유출 차단 |
+| `lib/compact.mjs` · `lib/overview.mjs` | 읽기 최적화(`compactRow`/`clampPageSize`), 무손실 열 접기(`foldRepeatedRows`/`unfoldRepeatedRows`), 2단계 점진 공개 `buildTwoStageIndex()`, 첫 청크 선택 `rankFirstChunk()`, `buildOverviewResult()`, `verifyTotalsConsistency()`, `createCallBudget()`, 다중 패널 요약 `buildMultiPanelSummary()` | OWASP API4:2023; BioQ `/overlay` 부분 실패 허용·열 접기 토큰 절감; 의존성 0 |
+| `lib/audit.mjs` · `lib/sarif.mjs` · `audit` | 53개 정적 보안 통제(`C01`–`C53`, v0.15.0 `C53` PG simple-query 스머글링·고정 `$tag$` `DO` 보간) + SARIF 2.1.0(OWASP Agentic 태그·시크릿/BYOK 마스킹·`verifySarifManifest()` 무음 드롭 검증) | 정상 픽스처 0건(미측정 통제 구분 표시); 불량 픽스처 53/53 통제 전부 탐지 |
+| `lib/read-result.mjs` | 제한된 생성 CLI 결과 계약(v1/v2/v3 + 음성 빠른 경로), 3값 `epistemic_verdict`, `extractClaimReadiness()`(`reliability_verdict`/`applicability_domain`/`comparable_with`/`hypothesis` fail-closed), `verifyGroundedNumbers()`(단위/부호 정규화·강제 수리 금지 `abstain`), `extractProvenance()`(`mode_used`/`key_version`/`actor_kind`/`data_trust_notice`), `extractCacheHonesty()`(`X-BioQ-Cache`), `normalizeCatalogSnapshot()`(청크 합계 검증), `classifyServiceGate()`(`canary_ok`/`model_id`/`weights_sha256_prefix`/`build_sha256`), `classifyUpstreamFailure()`(`410`/`413`/`416`/`422`/`403 locked`), `extractEmptyHints()`, `buildDescribeCensus()`, `isObservationHandleStale()`, Batch-LRU `createObservationCache()`, `readBoundedSse()` | 호출당 1페이지, 1 MiB UTF-8 상한; BioQ/AstroQ/NextRxiv 인식론·수치 근거·관측 캐시 계약; [docs/read-result.md](docs/read-result.md) |
 | `lib/voice.mjs` · `schema --compact` | 음성 에이전트 저지연 도우미: 24개 명령 압축 인덱스(< 4,096 B), 0-RTT 별칭/오타 해석, 로컬 사전 검증, ≤ 512 B 음성 브리프, 강제 데드라인, 원자 스냅샷 폴백 | 종단 간 1초는 **보장하지 않음**(업스트림/LLM/TTS는 외부 영역); CLI 구간만 상한·측정 |
 | `lib/voice-daemon.mjs` (`agent-cli-kit/voice-daemon`) | 상주 루프백 IPC 음성 데몬: `startVoiceDaemon()`(RAM LRU, `127.0.0.1:0` + `X-Daemon-Token`, 선택형 하드닝 UDS `socketPath`), `queryVoiceDaemon()`, `createPrewarmController()`, `allocateTurnBudget()` | 실 루프백 IPC(N=50) RAM 적중 p95 `0.51 ms`(fresh) / `0.34 ms`(stale) |
-| `lib/mcp-pin.mjs` · `mcp-pin sign\|verify\|scan\|capabilities\|collisions` | 오프라인 MCP 도구·프롬프트·리소스·지시문 및 구현 아티팩트 고정, 스킬 번들 `O_NOFOLLOW` 고정·복합 스캔(`scanSkillBundle`, `mcp-pin scan --skill-dir`), 정적 스캐너 `scanMcpSnapshot()`/`detectSchemaRefRisks()`, ToolTweak 충돌 탐지, 유사문자 폴딩·유계 BFS 다중 경로 정규화(`canonicalizeMultiPath`, `--multipath`)·이모지 스머글링·번역문 스캔, 경로 인자 권한 승격·`detectPathTraversalArgs`·`generateToolPolicy` | 러그풀·변조·스캔 발견·충돌 시 종료 코드 65; 네트워크 호출 없음 |
+| `lib/mcp-pin.mjs` · `mcp-pin sign\|verify\|scan\|capabilities\|collisions` | 오프라인 MCP 도구·프롬프트·리소스·지시문 및 구현 아티팩트 고정, 스킬 번들 `O_NOFOLLOW` 고정·복합 스캔(`scanSkillBundle`), 컬렉션 충돌·3호스트 하네스 평가(`scanSkillCollection`), 스캔 선행 핀 갱신(`scanGatedPinRefresh`), 정적 스캐너 `scanMcpSnapshot()`, ToolTweak 충돌 탐지, 유사문자 폴딩·유계 BFS `canonicalizeMultiPath()`·이모지 스머글링·방관 구문(`PROMPT_DISMISSIVE_ASIDE_BYPASS`), 경로 인자 권한 승격·`generateToolPolicy` | 러그풀·변조·스캔 발견·충돌 시 종료 코드 65; 네트워크 호출 없음 |
 | `lib/dpop.mjs` · `dpop verify` | 선택형 RFC 9449 DPoP 증명(`ES256`/`EdDSA`/RFC 9864 `Ed25519`/런타임 감지 RFC 9964 `ML-DSA-65`), `detectDpopAlgorithms()`(`doctor` 보고), `allowedAlgorithms`, RFC 7638 EC/OKP/AKP 썸프린트, 재전송 캐시 | 오프라인 DPoP 생성·검증; Node 22에서 `ML-DSA-65` fail-closed 거부 |
-| `lib/http-message-signature.mjs` · `lib/idempotency.mjs` · `lib/task-auth.mjs` | 선택형 RFC 9421 Ed25519 + Node 24+ ML-DSA-65/87 요청 서명 + RFC 9530 `Content-Digest`; `Idempotency-Key`·재시도 안전 계약·NextRxiv `buildDryRunConfirmContract()`/`verifyConfirmDigest()`/`assertExplicitTimezone()`; 태스크 패스포트(`forbidWildcard`, RFC 9396 RAR), `Agent-Delegation` 체인(`draft-hamr-05`), CapFlow `createCapabilitySession()`/`quarantineAgentMessage()`, `act` 체인 | 라이브러리 헬퍼 전용; 미지원 런타임(Node 22)에서 ML-DSA fail-closed 거부 |
-| `lib/scaffold.mjs` · `scaffold` | 시작용 읽기 전용 CLI, API 미들웨어, Track A/B SQL, `.gitleaks.toml` 생성; 선택형 `--plugin-manifests` 및 `--include-installer`(`scripts/install-cli.sh`, `scripts/run-landlock.sh`, `cli/config-store.mjs`) | 런타임 검증용 스타터(52개 통제 0건 통과) |
+| `lib/http-message-signature.mjs` · `lib/idempotency.mjs` · `lib/task-auth.mjs` | 선택형 RFC 9421 Ed25519 + Node 24+ ML-DSA-65/87 요청 서명 + RFC 9530 `Content-Digest`; `Idempotency-Key`·재시도 안전 계약·`buildDryRunConfirmContract()`(`pre_execution_check`); 태스크 패스포트·RFC 9396 RAR(`may_act`/`forbidBatchTokenAtRs`), `Agent-Delegation` 체인, 권한 에포크 취소 폐쇄(`createAuthorityEpochRegistry`, `CLOSED|PARTIAL|UNKNOWN`), ProtoGuard FSM(`createProtocolGate`), CapFlow `createCapabilitySession()`(킬 스위치 `kill()` 포함)·`quarantineAgentMessage()`, `act` 체인 | 라이브러리 헬퍼 전용; 미지원 런타임(Node 22)에서 ML-DSA fail-closed 거부 |
+| `lib/scaffold.mjs` · `scaffold` | 시작용 읽기 전용 CLI, API 미들웨어, Track A/B SQL, `.gitleaks.toml` 생성; 선택형 `--plugin-manifests` 및 `--include-installer`(강화 `scripts/install-cli.sh` 문법/64-hex SHA-256/원자 교체, `scripts/run-landlock.sh`, `buildChildSafeEnv` 포함 `cli/config-store.mjs`) | 런타임 검증용 스타터(53개 통제 0건 통과) |
 
 </details>
 
@@ -261,9 +262,9 @@ cli-kit/
 │   └── logo.svg
 ├── bin/             ← 24개 하위 명령을 제공하는 무의존 JSON CLI 진입점
 │   └── agent-cli-kit.mjs
-├── docs/            ← 52개 통제·종료 코드·음성 계약·릴리스 노트 및 시각화 SVG
+├── docs/            ← 53개 통제·종료 코드·음성 계약·릴리스 노트 및 시각화 SVG
 │   ├── art/         ← README용 라이트·다크 대응 md-viz SVG
-│   ├── releases/    ← 버전별 릴리스 노트 (v0.1.0–v0.14.0)
+│   ├── releases/    ← 버전별 릴리스 노트 (v0.1.0–v0.15.0)
 │   ├── architecture.svg
 │   ├── controls.md
 │   ├── exit-codes.md

@@ -38,7 +38,7 @@ test('CLI real subprocess end-to-end: doctor, forbidden --api-key, --params-file
   const d = runSubprocess(['doctor']);
   assert.equal(d.status, EXIT_CODES.OK);
   assert.equal(d.json.zero_external_runtime_deps, true);
-  assert.equal(d.json.controls_count, 52);
+  assert.equal(d.json.controls_count, 53);
 
   const f = runSubprocess(['key', 'verify', '--api-key', 'agk_ro_live_secret']);
   assert.equal(f.status, EXIT_CODES.USAGE);

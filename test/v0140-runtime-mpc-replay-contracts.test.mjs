@@ -603,7 +603,7 @@ test('B1: BioQ uncharged 403 entitlements + AstroQ v1.26 429 classes, circuit br
 
 // --- B2: Static controls C49-C52 & compound scanSkillBundle ---
 test('B2: controls C49-C52 trigger on bad-service, pass clean on good-service, and scanSkillBundle catches undeclared script & secrets', async () => {
-  assert.equal(AUDIT_CONTROLS.length, 52);
+  assert.equal(AUDIT_CONTROLS.length, 53);
   const bad = auditProject(path.join(root, 'examples/bad-service'));
   for (const id of ['C49', 'C50', 'C51', 'C52']) {
     assert.ok((bad.by_control[id] || 0) >= 1, `${id} not triggered by bad-service`);
